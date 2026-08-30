@@ -28,6 +28,7 @@ const MAX_METADATA_CANDIDATES: usize = 12;
 const FOLIO_METADATA_CHANGE_TYPE: &str = "folio_metadata";
 
 mod author_metadata;
+mod domain;
 mod folio_metadata_changes;
 pub mod parser;
 
