@@ -1,5 +1,6 @@
 pub mod db;
 pub mod error;
+pub mod rebuild;
 
 mod idempotency;
 mod identity;
@@ -9,6 +10,9 @@ pub use db::{open_domain_connection, DomainConnectionOptions};
 pub use error::DomainError;
 pub use idempotency::{AcceptCommand, AcceptResult, AcceptedCommandRepository};
 pub use identity::{ActorIdentity, CommandIdentity, LibraryIdentity};
+pub use rebuild::{
+    CutoverPaths, CutoverPhase, RebuildCoordinator, RebuildMarker, RecoveryDecision,
+};
 pub use schema::{initialize_domain_schema, read_library_identity};
 
 #[cfg(test)]
