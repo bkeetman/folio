@@ -1,12 +1,14 @@
 pub mod db;
 pub mod error;
 
+mod idempotency;
 mod identity;
 mod schema;
 
 pub use db::{open_domain_connection, DomainConnectionOptions};
 pub use error::DomainError;
-pub use identity::LibraryIdentity;
+pub use idempotency::{AcceptCommand, AcceptResult, AcceptedCommandRepository};
+pub use identity::{ActorIdentity, CommandIdentity, LibraryIdentity};
 pub use schema::{initialize_domain_schema, read_library_identity};
 
 #[cfg(test)]
