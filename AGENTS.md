@@ -53,6 +53,7 @@
 - Changes retry tests (Rust): `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml changes_retry_tests`.
 - Author metadata merge tests (Rust): `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml author_metadata::tests`.
 - Author metadata live source probe (manual, network): `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml author_metadata::tests::live_source_probe -- --ignored --nocapture`.
+- Domain foundation tests: `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml domain::`.
 
 ## Linting and formatting
 - ESLint config: `apps/desktop/eslint.config.js`.

@@ -1,7 +1,9 @@
 pub mod db;
 pub mod error;
 pub mod rebuild;
+pub mod rebuild_scan;
 
+mod filesystem;
 mod idempotency;
 mod identity;
 mod schema;
@@ -12,6 +14,10 @@ pub use idempotency::{AcceptCommand, AcceptResult, AcceptedCommandRepository};
 pub use identity::{ActorIdentity, CommandIdentity, LibraryIdentity};
 pub use rebuild::{
     CutoverPaths, CutoverPhase, RebuildCoordinator, RebuildMarker, RecoveryDecision,
+};
+pub use rebuild_scan::{
+    observe_stable_file, ObservationError, RebuildRootProgress, RebuildScanRepository,
+    RootScanState, StableFileObservation,
 };
 pub use schema::{initialize_domain_schema, read_library_identity};
 
