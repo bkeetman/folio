@@ -292,6 +292,11 @@ export const enTranslation = {
         deviceDisconnected: "Device is disconnected. Please reconnect to scan and sync.",
         clickScanHint: "Click \"Scan Device\" to see books on your eReader.",
         noBooksForFilter: "No books match the current filter.",
+        unsupportedTitle: "eReader sync needs the desktop app",
+        unsupportedHint: "Connecting, scanning and syncing an eReader uses the file system, so it only works in the Folio desktop app.",
+        syncSucceeded: "Sync complete: {{summary}}",
+        retry: "Retry",
+        dismiss: "Dismiss",
         stats: {
           onDevice: "On device",
           matched: "Matched",

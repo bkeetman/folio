@@ -49,6 +49,7 @@
 - Folio desktop metadata proposal tests: `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml folio_metadata_changes::tests`.
 - Platform adapter tests: `pnpm -C apps/desktop test:platform`.
 - Changes model tests: `pnpm -C apps/desktop test:changes`.
+- eReader route tests (state model, controller, route render): `pnpm test:ereader`. Single test: `pnpm -C apps/desktop exec tsx --tsconfig tsconfig.app.json --test src/features/ereader/<name>.test.ts` (`ereader-model`, `ereader-controller`, `ereader-route`); `--tsconfig tsconfig.app.json` gives tsx the automatic JSX runtime for the imported route components.
 - Background operation model tests: `pnpm -C apps/desktop test:operations`.
 - Library route model tests: `pnpm -C apps/desktop test:library`.
 - Locale tests (every locale resolves every en key, placeholders match, Library workspace strings translated, plural forms present): `pnpm test:i18n` (or `pnpm -C apps/desktop exec tsx --test src/locales/locales.test.ts`). de/es/fr/it/pl/pt spread `enTranslation` and override a translated subset; nl is a full translation; `fallbackLng` is `en`.

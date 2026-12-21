@@ -11,8 +11,8 @@ import {
 } from "react";
 import { confirm, invoke, isTauri, open } from "./platform/native";
 import { OperationStatusPanel } from "./components/OperationStatusPanel";
-import { SyncConfirmDialog } from "./components/SyncConfirmDialog";
 import { useChangesFeature } from "./features/changes/useChangesFeature";
+import { useEreaderFeature } from "./features/ereader/useEreaderFeature";
 import {
   isLibraryBooksView,
   resolveViewScrollTarget,
@@ -23,7 +23,6 @@ import {
   useLibraryWorkspaceStore,
 } from "./features/library/useLibraryFeature";
 import { useCoverOverrides } from "./hooks/useCoverOverrides";
-import { useEreader } from "./hooks/useEreader";
 import { useLibraryData } from "./hooks/useLibraryData";
 import { useLibraryIssueHandlers } from "./hooks/useLibraryIssueHandlers";
 import { useLibraryOperations } from "./hooks/useLibraryOperations";
@@ -324,33 +323,18 @@ function App() {
     handleApplyOrganize,
   } = useOrganizer({ isDesktop, operations });
 
-  const {
-    ereaderDevices,
-    selectedEreaderDeviceId,
-    setSelectedEreaderDeviceId,
-    ereaderBooks,
-    ereaderSyncQueue,
-    ereaderScanning,
-    ereaderScanProgress,
-    ereaderSyncDialogOpen,
-    setEreaderSyncDialogOpen,
-    ereaderSyncing,
-    ereaderSyncProgress,
-    refreshDevices: refreshEreaderDevices,
-    handleAddEreaderDevice,
-    handleRemoveEreaderDevice,
-    handleScanEreaderDevice,
-    handleQueueEreaderAdd,
-    handleQueueEreaderRemove,
-    handleQueueEreaderImport,
-    handleQueueEreaderUpdate,
-    handleExecuteEreaderSync,
-  } = useEreader({
+  const ereaderFeature = useEreaderFeature({
     isDesktop,
     refreshLibrary,
     setScanStatus,
     setActivityLog,
   });
+  const {
+    devices: ereaderDevices,
+    books: ereaderBooks,
+    queue: ereaderSyncQueue,
+  } = ereaderFeature.state;
+  const handleQueueEreaderAdd = ereaderFeature.actions.queueAdd;
 
   const changesFeature = useChangesFeature({
     enabled: isDesktop,
@@ -707,15 +691,13 @@ function App() {
     void loadEditMatchCandidates(selectedItemId);
   }, [view, selectedItemId, selectedItem?.title, loadEditMatchCandidates]);
 
-  const handleOpenSyncDialog = () => {
-    setEreaderSyncDialogOpen(true);
-  };
-
-  const handleOpenChangesFromEreader = useCallback(() => {
-    setEreaderSyncDialogOpen(false);
-    changesFeature.openForDevice(selectedEreaderDeviceId);
-    setViewWithTransition("changes");
-  }, [changesFeature, selectedEreaderDeviceId, setEreaderSyncDialogOpen, setViewWithTransition]);
+  const handleOpenChangesFromEreader = useCallback(
+    (deviceId: string | null) => {
+      changesFeature.openForDevice(deviceId);
+      setViewWithTransition("changes");
+    },
+    [changesFeature, setViewWithTransition],
+  );
 
   const duplicateActionCount = useMemo(() => {
     const actionableHash = duplicates.filter((group) => {
@@ -1015,43 +997,12 @@ function App() {
                 handleUpdateTag,
               }}
               ereader={{
-                ereaderDevices,
-                selectedEreaderDeviceId,
-                setSelectedEreaderDeviceId,
-                ereaderBooks,
-                ereaderSyncQueue,
-                onAddEreaderDevice: handleAddEreaderDevice,
-                onRemoveEreaderDevice: handleRemoveEreaderDevice,
-                onScanEreaderDevice: handleScanEreaderDevice,
-                onQueueEreaderAdd: handleQueueEreaderAdd,
-                onQueueEreaderRemove: handleQueueEreaderRemove,
-                onQueueEreaderImport: handleQueueEreaderImport,
-                onQueueEreaderUpdate: handleQueueEreaderUpdate,
-                onExecuteSync: handleOpenSyncDialog,
-                onOpenChangesFromEreader: handleOpenChangesFromEreader,
-                onRefreshDevices: async () => {
-                  await refreshEreaderDevices();
-                },
-                ereaderScanning,
-                ereaderScanProgress,
-                ereaderSyncing,
-                ereaderSyncProgress,
+                feature: ereaderFeature,
+                onOpenChanges: handleOpenChangesFromEreader,
               }}
             />
           </fieldset>
         </div>
-
-        <SyncConfirmDialog
-          open={ereaderSyncDialogOpen}
-          onClose={() => setEreaderSyncDialogOpen(false)}
-          onConfirm={() => void handleExecuteEreaderSync()}
-          onOpenChanges={handleOpenChangesFromEreader}
-          deviceName={ereaderDevices.find((d) => d.id === selectedEreaderDeviceId)?.name ?? "eReader"}
-          queue={ereaderSyncQueue}
-          libraryItems={libraryItems}
-          syncing={ereaderSyncing}
-          syncProgress={ereaderSyncProgress}
-        />
 
         <div className="pt-3">
           <StatusBar

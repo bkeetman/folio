@@ -16,6 +16,7 @@
     "test:changes": "tsc -p tsconfig.test.json && tsx --test src/features/changes/*.test.ts",
     "test:library": "tsc -p tsconfig.test.json && tsx --test src/features/library/*.test.ts",
     "test:covers": "tsc -p tsconfig.test.json && tsx --test src/features/covers/*.test.ts",
+    "test:ereader": "tsc -p tsconfig.test.json && tsx --tsconfig tsconfig.app.json --test src/features/ereader/*.test.ts",
     "test:i18n": "tsc -p tsconfig.test.json && tsx --test src/locales/*.test.ts",
     "bench:library": "tsx scripts/bench-library.ts",
     "test:operations": "tsc -p tsconfig.test.json && tsx --test src/operations/*.test.ts"

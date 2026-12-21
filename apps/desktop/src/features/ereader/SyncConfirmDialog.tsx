@@ -1,8 +1,8 @@
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { SyncProgressBar } from "./ProgressBar";
-import { Button } from "./ui";
-import type { SyncQueueItem, LibraryItem, SyncProgress } from "../types/library";
+import { SyncProgressBar } from "../../components/ProgressBar";
+import { Button } from "../../components/ui";
+import type { SyncQueueItem, LibraryItem, SyncProgress } from "../../types/library";
 
 type SyncConfirmDialogProps = {
   open: boolean;
