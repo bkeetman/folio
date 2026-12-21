@@ -28,6 +28,7 @@ const MAX_METADATA_CANDIDATES: usize = 12;
 const FOLIO_METADATA_CHANGE_TYPE: &str = "folio_metadata";
 
 mod author_metadata;
+mod cover_delivery;
 mod domain;
 mod folio_metadata_changes;
 pub mod parser;
@@ -1655,8 +1656,20 @@ fn remove_tag_from_item(
     Ok(())
 }
 
+/// Raw IPC response (an `ArrayBuffer` in the webview; empty when there is no
+/// cover) instead of a JSON number array. See `cover_delivery`.
 #[tauri::command]
-fn get_cover_blob(app: tauri::AppHandle, item_id: String) -> Result<Option<CoverBlob>, String> {
+async fn get_cover_blob(
+    app: tauri::AppHandle,
+    item_id: String,
+) -> Result<tauri::ipc::Response, String> {
+    let blob = tauri::async_runtime::spawn_blocking(move || get_cover_blob_sync(app, item_id))
+        .await
+        .map_err(|err| err.to_string())??;
+    Ok(tauri::ipc::Response::new(cover_delivery::cover_response_body(blob)))
+}
+
+fn get_cover_blob_sync(app: tauri::AppHandle, item_id: String) -> Result<Option<CoverBlob>, String> {
     let conn = open_db(&app)?;
     if let Some(path) = latest_cover_path(&conn, &item_id)? {
         if let Some(blob) = cover_blob_from_path(&path).ok().flatten() {
