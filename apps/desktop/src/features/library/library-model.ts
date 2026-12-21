@@ -157,14 +157,22 @@ export function filterLibraryBooks(
   });
 }
 
+let textCollator: Intl.Collator | null = null;
+
+function getTextCollator(): Intl.Collator {
+  textCollator ??= new Intl.Collator(undefined, { sensitivity: "base" });
+  return textCollator;
+}
+
 export function sortLibraryBooks(
   books: BookDisplay[],
   sort: LibrarySort,
 ): BookDisplay[] {
   if (sort === "default") return books;
 
-  const compareText = (left: string, right: string) =>
-    left.localeCompare(right, undefined, { sensitivity: "base" });
+  // One shared collator: localeCompare with options builds a collator per
+  // comparison, which dominated sort time (~500 ms for 20k books).
+  const compareText = getTextCollator().compare;
   const getYear = (value: number | string) => {
     if (typeof value === "number") return value;
     const parsed = Number.parseInt(String(value), 10);

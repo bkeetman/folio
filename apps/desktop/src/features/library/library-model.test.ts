@@ -190,3 +190,24 @@ test("normalizeIsbn strips separators and upper-cases the check digit", () => {
   assert.equal(normalizeIsbn("12345"), null);
   assert.equal(normalizeIsbn(null), null);
 });
+
+test("text sorts are case- and accent-insensitive and stable for equal keys", () => {
+  const titled = ["éclair", "Apple", "banana", "Eclair", "apple"].map((title, index) => ({
+    ...books[0],
+    id: String(index),
+    title,
+    author: title.toUpperCase(),
+  }));
+  assert.deepEqual(
+    sortLibraryBooks(titled, "title-asc").map((book) => book.title),
+    ["Apple", "apple", "banana", "éclair", "Eclair"],
+  );
+  assert.deepEqual(
+    sortLibraryBooks(titled, "title-desc").map((book) => book.title),
+    ["éclair", "Eclair", "banana", "Apple", "apple"],
+  );
+  assert.deepEqual(
+    sortLibraryBooks(titled, "author-asc").map((book) => book.id),
+    ["1", "4", "2", "0", "3"],
+  );
+});
