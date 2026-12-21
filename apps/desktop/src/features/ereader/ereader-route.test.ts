@@ -1,5 +1,6 @@
 import { equal, match, doesNotMatch } from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { EReaderDevice } from "../../types/library";
@@ -50,7 +51,11 @@ function feature(supported: boolean, events: EreaderEvent[] = []): EreaderFeatur
 
 function render(value: EreaderFeature) {
   return renderToStaticMarkup(
-    <EreaderRoute feature={value} libraryItems={[]} onOpenChanges={() => undefined} />,
+    createElement(EreaderRoute, {
+      feature: value,
+      libraryItems: [],
+      onOpenChanges: () => undefined,
+    }),
   );
 }
 

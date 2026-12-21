@@ -15,7 +15,7 @@
     "src/features/ereader/ereader-controller.test.ts",
     "src/features/ereader/ereader-model.ts",
     "src/features/ereader/ereader-model.test.ts",
-    "src/features/ereader/ereader-route.test.tsx",
+    "src/features/ereader/ereader-route.test.ts",
     "src/features/library/active-filters.ts",
     "src/features/library/active-filters.test.ts",
     "src/features/library/library-workspace.ts",
