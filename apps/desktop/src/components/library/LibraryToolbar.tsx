@@ -53,9 +53,15 @@ export function LibraryToolbar({
 
     return (
         <div className="sticky top-0 z-10 flex flex-col gap-2 bg-app-bg/95 py-2 backdrop-blur-sm transition-all border-b border-transparent">
-            <div className="flex flex-wrap items-center gap-2 px-1">
-
-                <div className="relative w-48 flex-none">
+            {/*
+              Two deliberate rows so nothing is stranded on a wrapped line at
+              the minimum window (1100px, inspector up to 560px):
+              1. search (grows) with the actions (Views, Batch Edit) right-aligned;
+              2. presentation, filters and sort, wrapping as whole groups.
+              The row is the Views popover's positioning context.
+            */}
+            <div className="relative flex flex-wrap items-center gap-2 px-1">
+                <div className="relative min-w-[10rem] max-w-md flex-1">
                     <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-app-ink-muted" />
                     <Input
                         value={query}
@@ -67,8 +73,31 @@ export function LibraryToolbar({
                     />
                 </div>
 
-                <div className="mx-1 h-4 w-px bg-app-border/10" />
+                <div className="ml-auto flex flex-none items-center gap-2">
+                    {savedViewsMenu}
 
+                    {/* Batch Edit Toggle */}
+                    <button
+                        type="button"
+                        onClick={() => setBatchPanelOpen((current) => !current)}
+                        className={cn(
+                            "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[11px] font-medium transition-colors",
+                            batchPanelOpen
+                                ? "border-[var(--app-accent)] bg-app-accent/10 text-app-accent-strong"
+                                : "border-[var(--app-border-soft)] bg-app-surface text-app-ink-muted hover:text-app-ink hover:border-[var(--app-border)]"
+                        )}
+                    >
+                        {t("library.batchEdit")}
+                        {selectedBatchCount > 0 && (
+                            <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-app-accent text-[9px] font-bold text-white px-1">
+                                {selectedBatchCount}
+                            </span>
+                        )}
+                    </button>
+                </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
                 {/* Layout Toggle */}
                 <div className="flex h-8 items-center rounded-lg border border-[var(--app-border-muted)] bg-app-surface p-1">
                     <button
@@ -97,45 +126,44 @@ export function LibraryToolbar({
                     </button>
                 </div>
 
-                <div className="mx-1 h-4 w-px bg-app-border/10" />
 
-                {/* Format Filter Group */}
-                <div className="flex h-8 items-center rounded-lg border border-[var(--app-border-muted)] bg-app-surface p-1">
-                    <select
-                        aria-label={t("library.formatFilterLabel")}
-                        value={libraryFormat}
-                        onChange={(e) => setLibraryFormat(readLibraryFormatFilter(e.target.value))}
-                        className={cn(
-                            "h-full bg-transparent text-[11px] font-medium focus:outline-none cursor-pointer px-1",
-                            libraryFormat !== "all" ? "text-app-accent-strong" : "text-app-ink"
-                        )}
-                    >
-                        <option value="all">{t("library.allFormats")}</option>
-                        <option value="epub">{t("library.epub")}</option>
-                        <option value="pdf">{t("library.pdf")}</option>
-                        <option value="mobi">{t("library.mobi")}</option>
-                    </select>
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* Format Filter Group */}
+                    <div className="flex h-8 items-center rounded-lg border border-[var(--app-border-muted)] bg-app-surface p-1">
+                        <select
+                            aria-label={t("library.formatFilterLabel")}
+                            value={libraryFormat}
+                            onChange={(e) => setLibraryFormat(readLibraryFormatFilter(e.target.value))}
+                            className={cn(
+                                "h-full bg-transparent text-[11px] font-medium focus:outline-none cursor-pointer px-1",
+                                libraryFormat !== "all" ? "text-app-accent-strong" : "text-app-ink"
+                            )}
+                        >
+                            <option value="all">{t("library.allFormats")}</option>
+                            <option value="epub">{t("library.epub")}</option>
+                            <option value="pdf">{t("library.pdf")}</option>
+                            <option value="mobi">{t("library.mobi")}</option>
+                        </select>
+                    </div>
+
+                    {/* Status Filter Group */}
+                    <div className="flex h-8 items-center rounded-lg border border-[var(--app-border-muted)] bg-app-surface p-1">
+                        <select
+                            aria-label={t("library.statusFilterLabel")}
+                            value={libraryStatus}
+                            onChange={(e) => setLibraryStatus(readLibraryStatusFilter(e.target.value))}
+                            className={cn(
+                                "h-full bg-transparent text-[11px] font-medium focus:outline-none cursor-pointer px-1",
+                                libraryStatus !== "all" ? "text-app-accent-strong" : "text-app-ink"
+                            )}
+                        >
+                            <option value="all">{t("library.allStatus")}</option>
+                            <option value="needs-metadata">{t("library.missingMetadata")}</option>
+                            <option value="tagged">{t("library.tagged")}</option>
+                            <option value="categorized">{t("library.categorized")}</option>
+                        </select>
+                    </div>
                 </div>
-
-                {/* Status Filter Group */}
-                <div className="flex h-8 items-center rounded-lg border border-[var(--app-border-muted)] bg-app-surface p-1">
-                    <select
-                        aria-label={t("library.statusFilterLabel")}
-                        value={libraryStatus}
-                        onChange={(e) => setLibraryStatus(readLibraryStatusFilter(e.target.value))}
-                        className={cn(
-                            "h-full bg-transparent text-[11px] font-medium focus:outline-none cursor-pointer px-1",
-                            libraryStatus !== "all" ? "text-app-accent-strong" : "text-app-ink"
-                        )}
-                    >
-                        <option value="all">{t("library.allStatus")}</option>
-                        <option value="needs-metadata">{t("library.missingMetadata")}</option>
-                        <option value="tagged">{t("library.tagged")}</option>
-                        <option value="categorized">{t("library.categorized")}</option>
-                    </select>
-                </div>
-
-                <div className="mx-1 h-4 w-px bg-app-border/10" />
 
                 {/* Sort */}
                 <div className="flex h-8 items-center gap-2 rounded-lg border border-[var(--app-border-muted)] bg-app-surface px-2">
@@ -157,28 +185,6 @@ export function LibraryToolbar({
                     </select>
                 </div>
 
-                <div className="ml-auto flex items-center gap-2">
-                    {savedViewsMenu}
-
-                    {/* Batch Edit Toggle */}
-                    <button
-                        type="button"
-                        onClick={() => setBatchPanelOpen((current) => !current)}
-                        className={cn(
-                            "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[11px] font-medium transition-colors",
-                            batchPanelOpen
-                                ? "border-[var(--app-accent)] bg-app-accent/10 text-app-accent-strong"
-                                : "border-[var(--app-border-soft)] bg-app-surface text-app-ink-muted hover:text-app-ink hover:border-[var(--app-border)]"
-                        )}
-                    >
-                        {t("library.batchEdit")}
-                        {selectedBatchCount > 0 && (
-                            <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-app-accent text-[9px] font-bold text-white px-1">
-                                {selectedBatchCount}
-                            </span>
-                        )}
-                    </button>
-                </div>
             </div>
 
             {tags.length > 0 && (

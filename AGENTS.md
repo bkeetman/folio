@@ -51,6 +51,7 @@
 - Changes model tests: `pnpm -C apps/desktop test:changes`.
 - Background operation model tests: `pnpm -C apps/desktop test:operations`.
 - Library route model tests: `pnpm -C apps/desktop test:library`.
+- Locale tests (every locale resolves every en key, placeholders match, Library workspace strings translated, plural forms present): `pnpm test:i18n` (or `pnpm -C apps/desktop exec tsx --test src/locales/locales.test.ts`). de/es/fr/it/pl/pt spread `enTranslation` and override a translated subset; nl is a full translation; `fallbackLng` is `en`.
 - Library filter/active-filter/saved-view/workspace single tests: `pnpm -C apps/desktop exec tsx --test src/features/library/<name>.test.ts` (e.g. `active-filters`, `saved-views`, `library-workspace`, `library-model`).
 - Library model benchmark (issue #23): `pnpm bench:library` (options: `-- --sizes 1000,5000,20000 --iterations 30 --json`).
 - Changes retry tests (Rust): `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml changes_retry_tests`.

@@ -20,7 +20,7 @@ _Avoid_: Legacy migration, Clear Library Data
 The current discovery context of query, filters, ordering, presentation, explicit selection, and return position within the Library.
 _Avoid_: Search page, filter state
 
-The Library workspace survives leaving the books route and returning. Only an explicit drill-down from an author, series or category overview starts a fresh one, keeping ordering and presentation.
+The Library workspace survives leaving the books route and returning, including its return position. Only an explicit drill-down into one author, series or category starts a fresh one: from its overview or from an Inspector link. A drill-down clears query, format, status, tags, the other entity filters, Batch selection and return position, and keeps ordering and presentation, so the Result set matches what was clicked.
 
 **Saved view**:
 A named, locally stored Library workspace: query, filters, ordering and presentation, but no Batch selection or return position. Applying it replaces the current criteria. It stays dynamic: newly imported books that match appear automatically.

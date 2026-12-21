@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type {
   Author,
   BookDisplay,
@@ -6,7 +6,12 @@ import type {
   LibraryItem,
   Tag,
 } from "../../types/library";
-import { createLibraryWorkspaceStore } from "./library-workspace";
+import {
+  createLibraryWorkspaceStore,
+  entityDrilldownFilters,
+  type LibraryEntityRef,
+  type LibraryWorkspaceStore,
+} from "./library-workspace";
 import { readInitialLibrarySort } from "./useLibraryRouteState";
 
 type SampleBook = {
@@ -26,7 +31,20 @@ type UseLibraryFeatureArgs = {
   isDesktop: boolean;
   sampleBooks: SampleBook[];
   tags: Tag[];
+  workspace: LibraryWorkspaceStore;
 };
+
+/**
+ * Creates the Library workspace store once. App calls this at the top so view
+ * navigation (which records the books return position) and the Library feature
+ * share one store. Stable identity: App does not re-render when it changes.
+ */
+export function useLibraryWorkspaceStore(): LibraryWorkspaceStore {
+  const [workspace] = useState(() =>
+    createLibraryWorkspaceStore({ sort: readInitialLibrarySort() }),
+  );
+  return workspace;
+}
 
 function normalizeSeriesKey(value: string) {
   return value.trim().toLocaleLowerCase();
@@ -38,16 +56,28 @@ export function useLibraryFeature({
   isDesktop,
   sampleBooks,
   tags,
+  workspace,
 }: UseLibraryFeatureArgs) {
   const [selectedAuthorNames, setSelectedAuthorNames] = useState<string[]>([]);
   const [selectedSeries, setSelectedSeries] = useState<string[]>([]);
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  // Owned here, above the route switch, so the books route can unmount and
-  // remount without losing its workspace. Stable identity: App does not
-  // re-render when the workspace changes.
-  const [workspace] = useState(() =>
-    createLibraryWorkspaceStore({ sort: readInitialLibrarySort() }),
+
+  /**
+   * Drill into one author, series or category (overview routes and Inspector
+   * links): a fresh discovery context (query, format, status, tags, batch
+   * selection and return position reset; ordering and presentation kept)
+   * filtered on exactly that entity.
+   */
+  const drillDownToEntity = useCallback(
+    (entity: LibraryEntityRef) => {
+      workspace.dispatch({ type: "startDrilldown" });
+      const filters = entityDrilldownFilters(entity);
+      setSelectedAuthorNames(filters.selectedAuthorNames);
+      setSelectedSeries(filters.selectedSeries);
+      setSelectedGenres(filters.selectedGenres);
+    },
+    [workspace],
   );
 
   const uniqueAuthors = useMemo((): Author[] => {
@@ -181,6 +211,7 @@ export function useLibraryFeature({
     setSelectedGenres,
     selectedItemId,
     setSelectedItemId,
+    drillDownToEntity,
     uniqueAuthors,
     uniqueSeries,
     uniqueCategories,

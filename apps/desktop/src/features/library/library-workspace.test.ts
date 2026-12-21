@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { BookDisplay } from "../../types/library";
 import {
   createLibraryWorkspaceStore,
+  entityDrilldownFilters,
   libraryWorkspaceReducer,
+  resolveViewScrollTarget,
   type LibraryWorkspaceAction,
   type LibraryWorkspaceState,
 } from "./library-workspace";
@@ -142,6 +144,7 @@ const busy: LibraryWorkspaceState = {
   grid: false,
   sort: "title-asc",
   selectedBatchItemIds: new Set(["1"]),
+  returnScrollTop: 1200,
 };
 
 test("criteria changes clear the batch selection; presentation changes keep it", () => {
@@ -181,4 +184,65 @@ test("toggleSelection adds and removes one book", () => {
   assert.deepEqual([...added.selectedBatchItemIds].sort(), ["1", "2"]);
   const removed = libraryWorkspaceReducer(added, { type: "toggleSelection", id: "1" });
   assert.deepEqual([...removed.selectedBatchItemIds], ["2"]);
+});
+
+test("the books return position is kept until an intentional reset", () => {
+  const store = createLibraryWorkspaceStore({ sort: "default" });
+  assert.equal(store.getState().returnScrollTop, 0);
+
+  // Leaving the books route records where the user was.
+  store.dispatch({ type: "setReturnPosition", top: 840 });
+  assert.equal(store.getState().returnScrollTop, 840);
+
+  // Presentation and saved-view changes do not discard it.
+  store.dispatch({ type: "setGrid", value: false });
+  assert.equal(store.getState().returnScrollTop, 840);
+
+  // Same value: no new state object, no re-render.
+  const before = store.getState();
+  store.dispatch({ type: "setReturnPosition", top: 840 });
+  assert.equal(store.getState(), before);
+
+  // Negative or non-finite positions are normalised to the top.
+  store.dispatch({ type: "setReturnPosition", top: Number.NaN });
+  assert.equal(store.getState().returnScrollTop, 0);
+  store.dispatch({ type: "setReturnPosition", top: -5 });
+  assert.equal(store.getState().returnScrollTop, 0);
+});
+
+test("a drill-down starts the books route at the top", () => {
+  assert.equal(libraryWorkspaceReducer(busy, { type: "startDrilldown" }).returnScrollTop, 0);
+});
+
+test("returning to books restores the workspace return position from any route", () => {
+  const saved = { "library-authors": 300, settings: 50 };
+  for (const target of ["library-books", "library"] as const) {
+    // Authors/Series/Categories/Tags/Edit → Books all use the one return position.
+    assert.equal(resolveViewScrollTarget(target, saved, 1200), 1200, target);
+  }
+  // After a drill-down reset the workspace position is 0: top.
+  assert.equal(resolveViewScrollTarget("library-books", saved, 0), 0);
+});
+
+test("other routes restore their own last position, or start at the top", () => {
+  const saved = { "library-authors": 300 };
+  assert.equal(resolveViewScrollTarget("library-authors", saved, 1200), 300);
+  assert.equal(resolveViewScrollTarget("settings", saved, 1200), 0);
+});
+test("an entity drill-down filters on exactly that author, series or category", () => {
+  assert.deepEqual(entityDrilldownFilters({ kind: "author", name: "Le Guin" }), {
+    selectedAuthorNames: ["Le Guin"],
+    selectedSeries: [],
+    selectedGenres: [],
+  });
+  assert.deepEqual(entityDrilldownFilters({ kind: "series", name: "Earthsea" }), {
+    selectedAuthorNames: [],
+    selectedSeries: ["Earthsea"],
+    selectedGenres: [],
+  });
+  assert.deepEqual(entityDrilldownFilters({ kind: "category", name: "Fantasy" }), {
+    selectedAuthorNames: [],
+    selectedSeries: [],
+    selectedGenres: ["Fantasy"],
+  });
 });
