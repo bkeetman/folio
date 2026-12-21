@@ -18,7 +18,7 @@ export type LibraryRouteProps = {
   libraryReady: boolean;
   libraryItems: LibraryItem[];
   feature: LibraryFeature;
-  onApplyBatchMetadata: (payload: BatchMetadataUpdatePayload) => Promise<void>;
+  onApplyBatchMetadata: (payload: BatchMetadataUpdatePayload) => Promise<boolean>;
   onRemoveSelectedBooks: (itemIds: string[]) => Promise<boolean>;
   fetchCoverOverride: (itemId: string, force?: boolean) => Promise<void>;
   clearCoverOverride: (itemId: string) => void;

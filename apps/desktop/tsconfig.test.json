@@ -11,6 +11,7 @@
     "src/features/changes/changes-controller.test.ts",
     "src/features/library/library-model.ts",
     "src/features/library/library-model.test.ts",
+    "src/features/library/batch-edit.test.ts",
     "src/operations/operation-model.ts",
     "src/operations/operation-model.test.ts",
     "src/platform/native.ts",

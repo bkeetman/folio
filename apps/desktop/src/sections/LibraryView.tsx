@@ -23,7 +23,7 @@ type LibraryViewProps = {
   onToggleBatchSelect: (id: string) => void;
   onSetBatchSelection: (ids: string[]) => void;
   onClearBatchSelection: () => void;
-  onApplyBatchMetadata: (payload: BatchMetadataUpdatePayload) => Promise<void>;
+  onApplyBatchMetadata: (payload: BatchMetadataUpdatePayload) => Promise<boolean>;
   onRemoveSelectedBooks: (itemIds: string[]) => Promise<boolean>;
   query: string;
   setQuery: (value: string) => void;

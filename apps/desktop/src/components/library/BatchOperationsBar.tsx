@@ -29,7 +29,7 @@ type BatchOperationsBarProps = {
     selectedBatchItemIds: Set<string>;
     onSetBatchSelection: (ids: string[]) => void;
     onClearBatchSelection: () => void;
-    onApplyBatchMetadata: (payload: BatchMetadataUpdatePayload) => Promise<void>;
+    onApplyBatchMetadata: (payload: BatchMetadataUpdatePayload) => Promise<boolean>;
     onRemoveSelectedBooks: (itemIds: string[]) => Promise<boolean>;
     tags: Tag[];
     isDesktop: boolean;
@@ -78,7 +78,7 @@ export function BatchOperationsBar({
     const [batchYearInput, setBatchYearInput] = useState("");
     const [batchClearPublishedYear, setBatchClearPublishedYear] = useState(false);
     const [batchTagMode, setBatchTagMode] = useState<BatchTagMode>("append");
-    const [batchClearTags] = useState(false);
+    const [batchClearTags, setBatchClearTags] = useState(false);
 
     // Computed
     const availableBatchCategories = useMemo(
@@ -236,6 +236,12 @@ export function BatchOperationsBar({
     }, [filteredBookIds, hasFilteredBooks, selectedBatchCount, selectedBatchItemIds]);
 
     const resetBatchDraft = useCallback(() => {
+        setBatchClearLanguage(false);
+        setBatchClearSeries(false);
+        setBatchClearSeriesIndex(false);
+        setBatchClearPublishedYear(false);
+        setBatchClearTags(false);
+        setBatchAuthorMode("append");
         setBatchCategories([]);
         setBatchTagIds([]);
         setBatchAuthorInput("");
@@ -288,7 +294,8 @@ export function BatchOperationsBar({
 
         setBatchApplying(true);
         try {
-            await onApplyBatchMetadata(payload);
+            const saved = await onApplyBatchMetadata(payload);
+            if (!saved) return;
             resetBatchDraft();
             onClose(); // Optional: close panel on success
         } finally {

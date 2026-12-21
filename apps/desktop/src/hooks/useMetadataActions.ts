@@ -202,14 +202,14 @@ export function useMetadataActions({
 
   const handleApplyBatchMetadata = useCallback(
     async (payload: BatchMetadataUpdatePayload) => {
-      if (!isTauri()) return;
-      if (!payload.itemIds.length) return;
+      if (!isTauri()) return false;
+      if (!payload.itemIds.length) return false;
       const token = begin("metadata", {
         task: "batch-update",
         label: "Applying batch metadata",
         canCancel: false,
       });
-      if (token === null) return;
+      if (token === null) return false;
       setScanStatus(`Applying batch update for ${payload.itemIds.length} books...`);
       try {
         const { result } = await runLibraryMutationPipeline(
@@ -254,6 +254,7 @@ export function useMetadataActions({
             : "No books required a batch update.";
         setScanStatus(message);
         complete(token, message);
+        return true;
       } catch (error) {
         const message =
           error instanceof Error
@@ -261,6 +262,7 @@ export function useMetadataActions({
             : String(error ?? "Batch metadata update failed.");
         fail(token, message);
         setScanStatus(`Could not apply batch update: ${message}`);
+        return false;
       }
     },
     [begin, complete, fail, runLibraryMutationPipeline, setScanStatus]

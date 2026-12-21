@@ -171,3 +171,5 @@ The repository uses the canonical engineering-skill label vocabulary. See `docs/
 ### Domain docs
 
 Domain documentation uses a single-context layout. See `docs/agents/domain.md`.
+
+- Batch-edit regression tests: `pnpm -C apps/desktop exec tsx --test src/features/library/batch-edit.test.ts`.
