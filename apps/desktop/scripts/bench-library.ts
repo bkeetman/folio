@@ -242,17 +242,22 @@ async function main() {
     console.log(`${name.padEnd(width)} | ${cells.join(" | ")}`);
   }
 
-  console.log("\nStartup, webview side (ms, median / max). Backend half: pnpm bench:check.\n");
+  const stat3 = (value: Stats) => `${format(value.median)} /${format(value.p95)} /${format(value.max)}`;
+  console.log(
+    "\nStartup, webview side (ms; parse + model median / max, first viewport median / p95 / max). Backend half: pnpm bench:check.\n",
+  );
   for (const entry of startup) {
     console.log(
-      `${String(entry.size).padStart(6)} items | parse + model ${stat(entry.parseAndModel)} | first viewport ${stat(entry.firstViewport)} | payload ${mib(entry.payloadBytes)}`,
+      `${String(entry.size).padStart(6)} items | parse + model ${stat(entry.parseAndModel)} | first viewport ${stat3(entry.firstViewport)} (${entry.firstViewportSamples} samples) | payload ${mib(entry.payloadBytes)}`,
     );
   }
 
-  console.log(`\nGrid scroll frame, headless (${VIEWPORT.width}×${VIEWPORT.height} grid; ms, median / max).\n`);
+  console.log(
+    `\nGrid scroll frame, headless (${VIEWPORT.width}×${VIEWPORT.height} grid; ms, median / p95 / max; one warm-up pass discarded).\n`,
+  );
   for (const entry of scroll) {
     console.log(
-      `${String(entry.size).padStart(6)} items | frame ${stat(entry.frame)} | ${entry.steps} steps, ${entry.laneCount} lanes, ${entry.renderedCards.median} cards | covers started ${entry.coverRequestsStarted}, cancelled ${entry.coverRequestsCancelled}, peak ${entry.peakCacheEntries}`,
+      `${String(entry.size).padStart(6)} items | frame ${stat3(entry.frame)} | ${entry.steps} frames in ${entry.passes} passes, ${entry.laneCount} lanes, ${entry.renderedCards.median} cards | last pass: covers started ${entry.coverRequestsStarted}, cancelled ${entry.coverRequestsCancelled}, peak ${entry.peakCacheEntries}`,
     );
   }
 

@@ -111,11 +111,11 @@ Nothing generated is committed; only the generators are. `fixture_is_determinist
 | Startup, backend | `open_db_at`, `library_items_light_from_conn`, `library_item_facets_from_conn`, `serde_json::to_vec` of both. These are the two calls `useLibraryData` makes before the first paint, with the same SQL as the commands | the backend half of startup |
 | Query, items / facets | each SQL query alone, on an open connection | the database query cost |
 | Startup, webview: parse + model | `JSON.parse` of both payloads, `mergeLibraryItemFacets`, `libraryItemToBookDisplay`, then filter and sort with no criteria (the first Result set) | the webview half of startup up to React state |
-| Startup, webview: first viewport | mount the grid virtualizer (`@tanstack/react-virtual`, 1120×760 grid, 6 lanes) and render the first rows of `BookCard` to a string | the first render |
+| Startup, webview: first viewport | mount the grid virtualizer (`@tanstack/react-virtual`, 1120×760 grid, 6 lanes) and render the first rows of `BookCard` to a string. Timed in its own loop on an already built model, after a forced GC and a warm-up of at least 10 runs and 250 ms, with at least 60 samples | the first render (warm JIT; see [CI flakiness](#ci-flakiness-and-the-measurement-fix)) |
 | Startup, headless total | the three startup numbers added up (medians summed; worst cases summed) | startup without Tauri boot, webview boot or IPC transfer |
 | Filter/search per keystroke | the worst of the search, format, status, tag, author and prune scenarios in the table above | filtering |
 | Full re-sort | the worst of the title, author and year sorts | sorting |
-| Scroll frame, headless | per step of one row, top to bottom (at most 400 steps): virtualizer range update through its offset observer, visible ids, `CoverCache.setProtected`, `CoverLoader.setVisible`, and rendering the visible cards (about 66) with `renderToStaticMarkup` | scrolling and rendering, without layout, paint or image decode |
+| Scroll frame, headless | per step of one row, top to bottom (at most 400 steps): virtualizer range update through its offset observer, visible ids, `CoverCache.setProtected`, `CoverLoader.setVisible`, and rendering the visible cards (about 66) with `renderToStaticMarkup`. After a forced GC, one full pass (and at least 250 ms) is discarded as warm-up; then passes repeat, each with a fresh grid, cache and loader, until at least 400 frames are timed. The worst case gated is the **p95**, not the max | scrolling and rendering, without layout, paint or image decode |
 | Cover cache/loader viewport update | the #22 scroll simulation (60 visible, steps of 20) | cover scheduling cost |
 | Cover load, one / viewport | the stored-cover branch of `get_cover_blob_sync`: `open_db_at`, `latest_cover_path`, `cover_blob_from_path`, `cover_response_body`. A viewport is 60 covers spread over the Library, read one after another (the app runs 4 in flight, so a real viewport finishes sooner). Files are in the OS page cache after warm-up | cover loading on a warm disk |
 | IPC payload | bytes of the two JSON responses | data volume across IPC |
@@ -132,11 +132,11 @@ Machine: Apple M3 Pro, 12 cores, 36 GiB, macOS 27.3 (Darwin 27.3.0, arm64), Node
 | Query: `get_library_items_light` SQL | ms | 2.68 / 3.38 | 14.9 / 16.6 | 61.4 / 66.3 | 12 / 25 | 60 / 120 | 300 / 600 |
 | Query: `get_library_item_facets` SQL | ms | 2.03 / 2.11 | 11.0 / 11.6 | 49.0 / 55.7 | 10 / 25 | 50 / 100 | 200 / 400 |
 | Startup, webview: parse + book rows + first Result set | ms | 1.10 / 1.81 | 6.50 / 7.95 | 30.4 / 49.7 | 5 / 25 | 30 / 60 | 150 / 300 |
-| Startup, webview: mount virtualizer + first viewport | ms | 1.70 / 12.2 | 1.80 / 10.5 | 1.75 / 15.7 | 10 / 60 | 10 / 50 | 10 / 50 |
+| Startup, webview: mount virtualizer + first viewport ¹ | ms | 1.44 / 1.80 | 1.41 / 1.65 | 1.44 / 1.74 | 10 / 60 | 10 / 50 | 10 / 50 |
 | **Startup, headless total** | ms | 8.48 / 21.0 | 37.2 / 49.7 | 152 / 242 | 40 / 100 | 150 / 300 | 800 / 1000 |
 | Filter/search per keystroke (worst scenario) | ms | 0.15 / 1.30 | 0.76 / 1.03 | 3.39 / 4.19 | 0.8 / 25 | 4 / 25 | 15 / 30 |
 | Full re-sort (worst of title/author/year) | ms | 0.45 / 0.53 | 3.26 / 4.74 | 15.6 / 18.6 | 2 / 25 | 15 / 30 | 80 / 200 |
-| Scroll frame, headless | ms | 2.59 / 3.24 | 2.59 / 14.9 | 2.57 / 15.0 | 12 / 25 | 12 / 80 | 12 / 80 |
+| Scroll frame, headless ¹ (median / **p95**) | ms | 2.60 / 3.46 | 2.55 / 3.01 | 2.76 / 4.02 | 12 / 25 p95 | 12 / 25 p95 | 12 / 25 p95 |
 | Cover cache/loader viewport update | ms | 0.02 / 0.07 | 0.01 / 0.04 | 0.01 / 1.21 | 0.5 / 25 | 0.5 / 25 | 0.5 / 25 |
 | Cover load: one stored cover | ms | 0.23 / 0.58 | 0.24 / 0.30 | 0.22 / 0.51 | 1 / 25 | 1 / 25 | 1 / 25 |
 | Cover load: 60-cover viewport, sequential | ms | 13.7 / 15.7 | 14.3 / 15.0 | 13.5 / 14.4 | 60 / 120 | 60 / 120 | 60 / 120 |
@@ -144,17 +144,19 @@ Machine: Apple M3 Pro, 12 cores, 36 GiB, macOS 27.3 (Darwin 27.3.0, arm64), Node
 | Memory: JS heap retained by the Library model | MiB | 0.94 | 4.78 | 19.2 | 2 | 12 | 40 |
 | Memory: backend process RSS after load | MiB | 12.4 | 22.1 | 108 | 80 | 80 | 512 |
 
+¹ Remeasured with the warm-up and sample changes from the [CI flakiness fix](#ci-flakiness-and-the-measurement-fix) (`pnpm bench:check`, same machine, same day; the webview numbers do not depend on the Rust profile). With the old method these rows read 1.70 / 12.2, 1.80 / 10.5 and 1.75 / 15.7 (first viewport, median / max) and 2.59 / 3.24, 2.59 / 14.9 and 2.57 / 15.0 (scroll, median / max). The scroll max is still 14–16 ms with the new method; it is printed but no longer gated. The headless total row was not remeasured.
+
 The backend in the `test` profile (the unoptimized debug binary that `cargo test` builds, which is what CI measures) is 2.5–4× slower. In the same session it measured: startup, backend 24.2 / 25.4, 115 / 120 and 483 / 511 ms; items query 7.17 / 10.3, 41.5 / 43.7 and 164 / 185 ms; one cover 0.44 / 0.67, 0.41 / 0.48 and 0.41 / 0.55 ms; headless total 27.1 / 39.2, 124 / 135 and 513 / 569 ms (1k, 5k, 20k). The webview numbers do not depend on the Rust profile. The `test` budgets are in `bench-budgets.json`.
 
 What the numbers say:
 
 - Startup scales linearly and is dominated by the two SQL queries and the JSON round trip. At 20k the headless total is about 150 ms, well inside the 1 s budget below. Tauri and webview boot are not included.
-- The worst-case scroll frame (about 15 ms at 5k and 20k) is a GC pause during the run, not a per-step cost. The median frame stays at about 2.6 ms at every size, because virtualization bounds the work to about 66 cards.
+- The worst-case scroll frame (about 15 ms at 5k and 20k) comes from a GC window during the run, not a per-step cost. The median frame stays at about 2.6 ms at every size, because virtualization bounds the work to about 66 cards. Since the CI flakiness fix the scroll worst case is gated on the p95 (see below).
 - Backend RSS at 20k varied between 76 and 237 MiB across identical runs. It measures the whole test process, including allocator memory kept from earlier sizes, so it serves only as a leak guard.
 
 ### Regression budgets and headroom
 
-`apps/desktop/scripts/bench-budgets.json` holds a median and a worst-case budget per metric and size. Webview metrics have one set (`node`); backend metrics have one for the `test` profile and one for `release`. `pnpm bench:check` fails when either the median or the worst case is over.
+`apps/desktop/scripts/bench-budgets.json` holds a median and a worst-case budget per metric and size. Webview metrics have one set (`node`); backend metrics have one for the `test` profile and one for `release`. `pnpm bench:check` fails when either the median or the worst case is over. The worst case is the slowest sample (`max`) unless the metric sets `"worst": "p95"`; only the headless scroll frame does. The check prints median, p95 and max for every metric, and the budget column names the statistic that is gated.
 
 How the budgets were set, from the worst median and worst max seen across four runs on the machine above (two per Rust profile):
 
@@ -166,6 +168,41 @@ How the budgets were set, from the worst median and worst max seen across four r
 - One exception to the rule: the release headless total at 20k has a worst-case budget of 1000 ms, not 2000 ms, so it matches the 1 s product budget below.
 
 These are **regression** budgets. They catch a change that makes things clearly slower. They are not the user-facing targets. Those are the product budgets in the next section, judged on an Apple Silicon machine in the release profile. Once CI has a few runs, read the real runner numbers from the `Library scale budgets` step log and tighten the budgets if they turn out loose.
+
+### CI flakiness and the measurement fix
+
+The `Library scale budgets` step failed on GitHub runners for identical code. Two webview metrics decided it: the first-viewport median and the 1k scroll-frame max. All other metrics, backend included, passed with wide margins in every run. Numbers from the step logs (ms; median / max; "fail" marks an exceeded budget):
+
+| run | machine (4 vCPU, 16 GiB) | first viewport 1k | first viewport 5k | scroll 1k | scroll 5k | parse + model 5k | result |
+|---|---|---|---|---|---|---|---|
+| PR #52 `50906016311` | Intel Xeon Platinum 8573C, Azure | 3.02 / 21.7 | 3.68 / 16.2 | 4.40 / 22.1 | 4.30 / 25.3 | 10.3 / 13.4 | pass |
+| main `50907016020` | AMD EPYC 9V74, Azure | 4.24 / 26.5 | **16.1** / 18.6 | 6.02 / **29.1** | 5.91 / 29.3 | 17.1 / 19.9 | fail |
+| PR #53 `50908971928` | AMD EPYC 9V74, Azure | 5.01 / 21.3 | 5.28 / 16.3 | 4.75 / 23.8 | 4.59 / 22.9 | 11.6 / 18.2 | pass |
+| main `50909910616` | AMD EPYC 9V74, Azure | 4.43 / 27.6 | **15.8** / 18.8 | 5.85 / **30.2** | 5.73 / 28.3 | 15.9 / 16.6 | fail |
+| PR #54 `50912283773` attempt 1 | AMD EPYC 9V74, Azure | **16.8** / 27.3 | **16.2** / 18.5 | 5.98 / **29.5** | 5.93 / 30.1 | 17.1 / 18.7 | fail |
+| PR #54 `50912283773` attempt 2 | Intel Xeon 6975P-C, AWS | 2.59 / 19.3 | **11.2** / 14.4 | 3.73 / 20.1 | 3.64 / 19.9 | 9.23 / 10.4 | fail |
+
+Budgets at the time: first viewport median 10 (max 60 at 1k, 50 at 5k); scroll max 25 at 1k, 80 at 5k, median 12. Backend metrics in the same runs stayed at 25–50% of their `test` budgets (for example, startup backend at 5k was 202–297 ms against 500).
+
+**Cause.** Two problems in how the two metrics were measured, not in the code being measured:
+
+- *First viewport* was timed straight after the parse in the same loop, with only 3 warm-up runs. The parse allocates the whole payload and model, and the render ran inside the heap work that followed. With `--trace-gc` locally, every run of slow samples (3–6× steady state, 8–16 ms instead of 1.5–2.5 ms, several in a row) started right after a mark-compact GC, and no GC pause fell inside them: the cost is the heap settling after the collection, on top of a JIT that was not yet warm. On a 4-vCPU runner, that window covers enough of the 20 samples to move the median, so the median flipped between two modes (about 3–5 ms or about 11–17 ms). A 1-CPU Linux container (`docker run --cpus=1`, Node 22) reproduced it with the old code: in one of two runs the median rose to 6.1 ms (1k) and 8.0 ms (5k), against about 2 ms in the other.
+- *Scroll frame worst case* was the raw max of one pass (about 165 frames at 1k), so a single GC window decided the result. The max is 14–17 ms locally and 20–30 ms on runners at every size, and the median is flat, so the max says nothing about the per-frame cost.
+
+**Change** (`scripts/bench/scale.ts`, `scripts/bench-check.ts`):
+
+- First viewport is timed in its own loop on an already built model, after a forced GC (`--expose-gc`) and a warm-up of at least 10 runs **and** 250 ms, with at least 60 samples. In the app the parse and the first render are separate tasks too, so the render no longer pays for the parse's garbage.
+- Scroll runs after a forced GC and one discarded full pass (at least 250 ms), so cards with covers and cache eviction are warm. Measured passes then repeat with a fresh grid, cache and loader until at least 400 frames are timed (3 passes at 1k, 1 at 5k and 20k).
+- The scroll worst case is gated on the **p95** (`"worst": "p95"` in `bench-budgets.json`) instead of the max. A regression in per-frame work moves the median and the p95 together; a single GC window moves only the max. `pnpm bench:check` now prints median, p95 and max for every metric.
+
+**Budgets.** No CI-specific profile was added; the strict budgets stay as they were for every backend metric and for every other webview metric:
+
+- First viewport: unchanged (median 10, max 60/50/50). The new median is 1.4–1.5 ms locally and 1.5–2.0 ms in three 1-CPU container runs (old method: up to 6–8 ms there). CI ran at 2.6–5.3 ms in its fast mode with the old method, which is the steady state the new method measures, so 10 ms leaves about 2× headroom over the slowest runner and 6× locally.
+- Scroll worst case: **p95 ≤ 25 ms at every size** (was max ≤ 25 at 1k and ≤ 80 at 5k/20k). Median budget unchanged at 12. The p95 is 2.9–4.0 ms locally and 3.5–6.3 ms in three 1-CPU container runs; the CI p95 has not been measured yet, but the CI median was 3.6–6.0 ms, so 25 ms (1.5 frames) leaves at least 3× over an expected runner p95. This is tighter than before at 5k and 20k.
+
+If the first CI runs with this change show a scroll p95 above about 12 ms or a first-viewport median above about 6 ms, revisit these numbers with the logs, not by raising the budget blindly.
+
+**Verification** (2026-12-21, the M3 Pro machine above, load average 8–11 from other work): five runs of `pnpm bench:check -- --sizes 1000,5000` all passed, with first viewport 1.45–1.50 / 1.68–1.99 ms at 1k and 1.41–1.54 / 1.68–1.96 ms at 5k (median / max), and scroll 2.59–2.67 / 3.00–3.56 ms at 1k and 2.61–2.85 / 2.92–3.61 ms at 5k (median / p95). Negative checks: a 0.2 ms busy-wait injected into `BookCard` (about +13 ms per scroll frame) failed the scroll budget at 1k and 5k (median 15.9, p95 27.4–27.6); a backend items-query budget tightened to 2 ms at 1k failed with median 7.30. Neither change was committed.
 
 ### What runs in CI and what runs by hand
 

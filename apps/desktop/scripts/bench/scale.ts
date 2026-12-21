@@ -120,33 +120,72 @@ function renderVisibleRows(
   return { ids, markup: renderToStaticMarkup(createElement("div", null, children)) };
 }
 
-export type StartupResult = { size: number; parseAndModel: Stats; firstViewport: Stats; payloadBytes: number };
+export type StartupResult = {
+  size: number;
+  parseAndModel: Stats;
+  firstViewport: Stats;
+  firstViewportSamples: number;
+  payloadBytes: number;
+};
+
+/**
+ * Warm-up before timed samples of the short webview measurements (first
+ * viewport, scroll frames): at least this many runs and this much time,
+ * whichever takes longer. A full (mark-compact) GC is followed by a window
+ * of several runs that are 3–6× slower than steady state (seen with
+ * `--trace-gc`: no GC pause inside them, the cost is the heap settling after
+ * the collection). The window lasts longer on slow or busy CPUs, which is
+ * what made the CI medians bimodal; a time floor covers it on any machine.
+ */
+const WARMUP_MIN_RUNS = 10;
+const WARMUP_MIN_MS = 250;
+/** Timed first-viewport renders per size: enough that a slow window cannot move the median. */
+const FIRST_VIEWPORT_MIN_SAMPLES = 60;
+
+function warmUp(run: () => void) {
+  const started = performance.now();
+  for (let count = 0; count < WARMUP_MIN_RUNS || performance.now() - started < WARMUP_MIN_MS; count += 1) run();
+}
 
 /**
  * Startup proxy, webview side: parse both IPC payloads, merge facets, map to
  * book rows, build the first Result set (`parseAndModel`), then mount the
  * grid virtualizer and render the first viewport of cards (`firstViewport`).
+ *
+ * The two halves are timed in separate loops. In the app they are separate
+ * tasks too, and timing the render right after the parse charged the
+ * parse's garbage (and the GC it triggers) to the render.
  */
 export function measureStartup(size: number, books: BookDisplay[], iterations: number): StartupResult {
   const payload = libraryLoadPayload(books);
   const parse: number[] = [];
-  const first: number[] = [];
+  let model: BookDisplay[] = [];
   for (let iteration = -3; iteration < iterations; iteration += 1) {
     const started = performance.now();
-    const model = loadLibraryModel(payload);
+    model = loadLibraryModel(payload);
     const parsed = performance.now();
-    const grid = headlessGrid(Math.ceil(model.length / gridLaneCount(VIEWPORT.width)));
+    if (iteration >= 0) parse.push(parsed - started);
+  }
+
+  const rowCount = Math.ceil(model.length / gridLaneCount(VIEWPORT.width));
+  const renderFirstViewport = () => {
+    const grid = headlessGrid(rowCount);
     renderVisibleRows(model, grid.virtualizer.getVirtualItems(), grid.laneCount, () => null);
-    const rendered = performance.now();
-    if (iteration >= 0) {
-      parse.push(parsed - started);
-      first.push(rendered - parsed);
-    }
+  };
+  collectGarbage();
+  warmUp(renderFirstViewport);
+  const samples = Math.max(iterations, FIRST_VIEWPORT_MIN_SAMPLES);
+  const first: number[] = [];
+  for (let iteration = 0; iteration < samples; iteration += 1) {
+    const started = performance.now();
+    renderFirstViewport();
+    first.push(performance.now() - started);
   }
   return {
     size,
     parseAndModel: summarize(parse),
     firstViewport: summarize(first),
+    firstViewportSamples: samples,
     payloadBytes: payload.items.length + payload.facets.length,
   };
 }
@@ -160,7 +199,12 @@ export type ScrollResult = {
   coverRequestsStarted: number;
   coverRequestsCancelled: number;
   peakCacheEntries: number;
+  /** Measured top-to-bottom passes (after one discarded warm-up pass). */
+  passes: number;
 };
+
+/** Timed scroll frames per size; small libraries repeat the pass to reach it. */
+const SCROLL_MIN_FRAMES = 400;
 
 /**
  * Scroll proxy: scrolls the grid from top to bottom in steps of one row
@@ -168,8 +212,55 @@ export type ScrollResult = {
  * frame runs in the app: virtualizer range update, visible ids, cover cache
  * protection and loader update, and rendering the visible cards. Covers load
  * instantly (200 KB) so the cache fills as it would on a warm disk.
+ *
+ * One full pass runs first and is discarded, so every code path a scroll
+ * reaches (cards with a cover, cache eviction) is warm and the heap has
+ * settled after a forced GC. Then passes repeat, each with a fresh grid,
+ * cache and loader, until at least `SCROLL_MIN_FRAMES` frames are timed, so
+ * the 1k library (about 165 rows) gets as many samples as the larger ones
+ * and a p95 is meaningful at every size.
  */
 export async function measureScroll(size: number, books: BookDisplay[], maxSteps = 400): Promise<ScrollResult> {
+  collectGarbage();
+  const warmUpStarted = performance.now();
+  do {
+    await scrollPass(books, maxSteps);
+  } while (performance.now() - warmUpStarted < WARMUP_MIN_MS);
+  const frames: number[] = [];
+  const cards: number[] = [];
+  let passes = 0;
+  let last: ScrollPass | null = null;
+  while (frames.length < SCROLL_MIN_FRAMES) {
+    last = await scrollPass(books, maxSteps);
+    frames.push(...last.frames);
+    cards.push(...last.cards);
+    passes += 1;
+  }
+  if (!last) throw new Error("scroll measured no frames");
+  return {
+    size,
+    frame: summarize(frames),
+    steps: frames.length,
+    laneCount: last.laneCount,
+    renderedCards: summarize(cards),
+    coverRequestsStarted: last.coverRequestsStarted,
+    coverRequestsCancelled: last.coverRequestsCancelled,
+    peakCacheEntries: last.peakCacheEntries,
+    passes,
+  };
+}
+
+type ScrollPass = {
+  frames: number[];
+  cards: number[];
+  laneCount: number;
+  coverRequestsStarted: number;
+  coverRequestsCancelled: number;
+  peakCacheEntries: number;
+};
+
+/** One top-to-bottom scroll with a fresh grid, cover cache and loader. */
+async function scrollPass(books: BookDisplay[], maxSteps: number): Promise<ScrollPass> {
   const grid = headlessGrid(Math.ceil(books.length / gridLaneCount(VIEWPORT.width)));
   const cache = new CoverCache({ revoke: noop });
   let peakCacheEntries = 0;
@@ -206,11 +297,9 @@ export async function measureScroll(size: number, books: BookDisplay[], maxSteps
   await new Promise((resolve) => setTimeout(resolve, 0));
   loader.dispose();
   return {
-    size,
-    frame: summarize(frames),
-    steps: frames.length,
+    frames,
+    cards,
     laneCount: grid.laneCount,
-    renderedCards: summarize(cards),
     coverRequestsStarted: loader.stats.started,
     coverRequestsCancelled: loader.stats.cancelled,
     peakCacheEntries,
