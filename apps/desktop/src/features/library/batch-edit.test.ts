@@ -14,41 +14,6 @@ function callback(file: string, start: string, end: string, scope: Record<string
 }
 
 const panel = "../../components/library/BatchOperationsBar.tsx";
-const metadata = "../../hooks/useMetadataActions.ts";
-
-for (const outcome of ["busy", "error", "success"]) {
-  test(`batch Save preserves panel and draft on ${outcome}`, async () => {
-    let reset = 0;
-    let closed = 0;
-    let applying = false;
-    const apply = callback(metadata, "const handleApplyBatchMetadata = useCallback(\n    ", ",\n    [begin, complete", {
-      isTauri: () => true,
-      begin: () => outcome === "busy" ? null : "token",
-      setScanStatus: () => {}, complete: () => {}, fail: () => {},
-      invoke: () => {},
-      runLibraryMutationPipeline: async () => {
-        if (outcome === "error") throw new Error("locked");
-        return { result: { itemsUpdated: 1, filesQueued: 0, changesQueued: 0, categoriesUpdated: 1 } };
-      },
-    });
-    const save = callback(panel, "const handleApplyBatch = ", ";\n\n    const handleRemoveSelected", {
-      batchApplying: false, batchRemoving: false, selectedBatchCount: 1,
-      batchClearPublishedYear: false, parsedBatchYear: { value: null, invalid: false },
-      batchClearSeriesIndex: false, parsedBatchSeriesIndex: { value: null, invalid: false },
-      selectedBatchItemIds: new Set(["book"]), batchCategories: ["History"],
-      parsedBatchAuthors: [], batchAuthorMode: "append", batchClearLanguage: false,
-      batchLanguage: "", batchClearSeries: false, batchSeries: "", batchClearTags: false,
-      batchTagIds: [], batchTagMode: "append", onApplyBatchMetadata: apply,
-      resetBatchDraft: () => { reset++; }, onClose: () => { closed++; },
-      setBatchApplying: (value: boolean) => { applying = value; },
-    });
-    await save();
-    assert.equal(reset, outcome === "success" ? 1 : 0);
-    assert.equal(closed, outcome === "success" ? 1 : 0);
-    assert.equal(applying, false);
-  });
-}
-
 test("Reset clears every destructive flag before another field is edited", () => {
   const values: Record<string, unknown> = {};
   const setters = ["Categories", "TagIds", "AuthorInput", "AuthorsFocused", "Language", "Series", "SeriesIndexInput", "YearInput", "TagMode", "ShowAdvanced", "AuthorMode", "ClearLanguage", "ClearSeries", "ClearSeriesIndex", "ClearPublishedYear", "ClearTags"];
@@ -59,4 +24,24 @@ test("Reset clears every destructive flag before another field is edited", () =>
   }
   callback(panel, "const resetBatchDraft = useCallback(", ", [clearAuthorSuggestions]", scope)();
   for (const name of setters.filter((name) => name.startsWith("Clear"))) assert.equal(values[name], false, name);
+});
+
+test("the visible Save handler leaves the review open when Save is busy", async () => {
+  const events: string[] = [];
+  const save = callback(panel, "const handleSaveBatch = ", ";\n\n    const handleRemoveSelected", {
+    review: { itemIds: ["frozen"] }, batchApplying: false, results: null,
+    setBatchApplying: (value: boolean) => events.push(`busy ${value}`),
+    t: () => "Try again",
+    onBusyChange: () => {},
+    setSaveMessage: (value: string | null) => events.push(value ?? "clear message"),
+    onApplyBatchMetadata: async (_review: unknown, books: Array<{ itemId: string }>) => {
+      events.push(`save ${books.map(({ itemId }) => itemId).join(",")}`);
+      return false;
+    },
+    setResults: () => assert.fail("Busy Save must preserve the draft and outcomes"),
+  });
+  await save();
+  assert.deepEqual(events.slice(0, 3), ["busy true", "clear message", "save frozen"]);
+  assert.match(events[3], /Try again/);
+  assert.equal(events.at(-1), "busy false");
 });

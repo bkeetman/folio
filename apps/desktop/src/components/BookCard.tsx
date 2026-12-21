@@ -11,7 +11,7 @@ type BookCardProps = {
     selected: boolean;
     selectedForBatch: boolean;
     onSelect: (id: string) => void;
-    onToggleBatchSelect: (id: string) => void;
+    onToggleBatchSelect?: (id: string) => void;
     fetchCoverOverride: (id: string) => void;
     clearCoverOverride: (id: string) => void;
     viewMode?: "grid" | "list";
@@ -44,7 +44,7 @@ function BookCardComponent({
                 )}
                 onClick={(event) => {
                     if (event.metaKey || event.ctrlKey) {
-                        onToggleBatchSelect(book.id);
+                        onToggleBatchSelect?.(book.id);
                         return;
                     }
                     onSelect(book.id);
@@ -55,7 +55,7 @@ function BookCardComponent({
                     if (event.key === "Enter") onSelect(book.id);
                     if (event.key === " ") {
                         event.preventDefault();
-                        onToggleBatchSelect(book.id);
+                        onToggleBatchSelect?.(book.id);
                     }
                 }}
             >
@@ -63,6 +63,7 @@ function BookCardComponent({
                 <div className="relative grid h-14 w-10 shrink-0 place-items-center overflow-hidden rounded border border-app-border bg-app-bg shadow-sm">
                     <button
                         type="button"
+                        disabled={!onToggleBatchSelect}
                         aria-label={selectedForBatch ? "Remove from selection" : "Add to selection"}
                         className={cn(
                             "absolute left-1 top-1 z-10 grid h-4 w-4 place-items-center rounded border text-[var(--app-ink)] transition",
@@ -73,7 +74,7 @@ function BookCardComponent({
                         onClick={(event) => {
                             event.preventDefault();
                             event.stopPropagation();
-                            onToggleBatchSelect(book.id);
+                            onToggleBatchSelect?.(book.id);
                         }}
                     >
                         <Check
@@ -175,7 +176,7 @@ function BookCardComponent({
             )}
             onClick={(event) => {
                 if (event.metaKey || event.ctrlKey) {
-                    onToggleBatchSelect(book.id);
+                    onToggleBatchSelect?.(book.id);
                     return;
                 }
                 onSelect(book.id);
@@ -186,7 +187,7 @@ function BookCardComponent({
                 if (event.key === "Enter") onSelect(book.id);
                 if (event.key === " ") {
                     event.preventDefault();
-                    onToggleBatchSelect(book.id);
+                    onToggleBatchSelect?.(book.id);
                 }
             }}
         >
@@ -194,6 +195,7 @@ function BookCardComponent({
             <div className="relative aspect-[2/3] w-full overflow-hidden bg-app-bg/10">
                 <button
                     type="button"
+                    disabled={!onToggleBatchSelect}
                     aria-label={selectedForBatch ? "Remove from selection" : "Add to selection"}
                     className={cn(
                         "absolute left-2 top-2 z-20 grid h-5 w-5 place-items-center rounded border text-[var(--app-ink)] transition",
@@ -204,7 +206,7 @@ function BookCardComponent({
                     onClick={(event) => {
                         event.preventDefault();
                         event.stopPropagation();
-                        onToggleBatchSelect(book.id);
+                        onToggleBatchSelect?.(book.id);
                     }}
                 >
                     <Check size={12} className={selectedForBatch ? "opacity-100" : "opacity-0 group-hover:opacity-70"} />

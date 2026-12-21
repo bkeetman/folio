@@ -1,13 +1,14 @@
+import { type ApplyBatchMetadata } from "../features/library/batch-save";
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LibraryGrid } from "../components/LibraryGrid";
 import { BatchOperationsBar } from "../components/library/BatchOperationsBar";
 import { ActiveFilterRow } from "../components/library/ActiveFilterRow";
 import { LibraryToolbar } from "../components/library/LibraryToolbar";
+import { captureBatchSelection } from "../features/library/batch-selection";
 import type { ActiveLibraryFilter } from "../features/library/active-filters";
 import type {
-  BatchMetadataUpdatePayload,
   BookDisplay,
   LibraryFormatFilter,
   LibraryStatusFilter,
@@ -19,13 +20,14 @@ type LibraryViewProps = {
   isDesktop: boolean;
   libraryItemsLength: number;
   filteredBooks: BookDisplay[];
+  allBooks: BookDisplay[];
   selectedItemId: string | null;
   selectedBatchItemIds: Set<string>;
   setSelectedItemId: Dispatch<SetStateAction<string | null>>;
   onToggleBatchSelect: (id: string) => void;
   onSetBatchSelection: (ids: string[]) => void;
   onClearBatchSelection: () => void;
-  onApplyBatchMetadata: (payload: BatchMetadataUpdatePayload) => Promise<boolean>;
+  onApplyBatchMetadata: ApplyBatchMetadata;
   onRemoveSelectedBooks: (itemIds: string[]) => Promise<boolean>;
   query: string;
   setQuery: (value: string) => void;
@@ -57,6 +59,7 @@ export function LibraryView({
   isDesktop,
   libraryItemsLength,
   filteredBooks,
+  allBooks,
   selectedItemId,
   selectedBatchItemIds,
   setSelectedItemId,
@@ -90,9 +93,18 @@ export function LibraryView({
   enrichingItems,
 }: LibraryViewProps) {
   const { t } = useTranslation();
-  const [batchPanelOpen, setBatchPanelOpen] = useState(false);
+  const [batchSelection, setBatchSelection] = useState<Set<string> | null>(null);
+  const batchTrigger = useRef<HTMLButtonElement>(null);
+  const [batchPanelBusy, setBatchPanelBusy] = useState(false);
+  const [choosingBooks, setChoosingBooks] = useState(false);
+  const batchPanelOpen = batchSelection !== null;
 
   const selectedBatchCount = selectedBatchItemIds.size;
+  const closeBatch = () => {
+    setBatchSelection(null);
+    setChoosingBooks(false);
+    requestAnimationFrame(() => batchTrigger.current?.focus());
+  };
 
   return (
     <>
@@ -118,8 +130,14 @@ export function LibraryView({
         tags={tags}
         selectedTagIds={selectedTagIds}
         setSelectedTagIds={setSelectedTagIds}
-        batchPanelOpen={batchPanelOpen}
-        setBatchPanelOpen={setBatchPanelOpen}
+        batchPanelOpen={batchPanelOpen || choosingBooks}
+        batchPanelLocked={batchPanelBusy}
+        batchTriggerRef={batchTrigger}
+        onToggleBatchPanel={() => {
+          if (batchPanelOpen) closeBatch();
+          else if (selectedBatchCount) setBatchSelection(captureBatchSelection(selectedBatchItemIds));
+          else setChoosingBooks((current) => !current);
+        }}
         selectedBatchCount={selectedBatchCount}
         grid={grid}
         setGrid={setGrid}
@@ -127,18 +145,31 @@ export function LibraryView({
       />
 
       {/* Batch Operations Bar */}
-      {(batchPanelOpen || selectedBatchCount > 0) && (
+      {!batchPanelOpen && (choosingBooks || selectedBatchCount > 0) && (
+        <div className="mb-2 flex flex-wrap gap-3 text-xs text-app-ink-muted">
+          <button type="button" disabled={!filteredBooks.length}
+            onClick={() => onSetBatchSelection(filteredBooks.map(({ id }) => id))}>
+            {t("library.batchSelectFiltered", { count: filteredBooks.length })}
+          </button>
+          {selectedBatchCount > 0 && (
+            <button type="button" onClick={onClearBatchSelection}>
+              {t("library.batchClearSelection")}
+            </button>
+          )}
+        </div>
+      )}
+      {batchSelection && (
         <div className="mb-4 mt-2">
           <BatchOperationsBar
             filteredBooks={filteredBooks}
-            selectedBatchItemIds={selectedBatchItemIds}
-            onSetBatchSelection={onSetBatchSelection}
-            onClearBatchSelection={onClearBatchSelection}
+            selectedBatchItemIds={batchSelection}
+            allBooks={allBooks}
             onApplyBatchMetadata={onApplyBatchMetadata}
             onRemoveSelectedBooks={onRemoveSelectedBooks}
             tags={tags}
             isDesktop={isDesktop}
-            onClose={() => setBatchPanelOpen(false)}
+            onClose={closeBatch}
+            onBusyChange={setBatchPanelBusy}
           />
         </div>
       )}
@@ -153,9 +184,9 @@ export function LibraryView({
       <LibraryGrid
         books={filteredBooks}
         selectedItemId={selectedItemId}
-        selectedBatchItemIds={selectedBatchItemIds}
+        selectedBatchItemIds={batchSelection ?? selectedBatchItemIds}
         onSelect={setSelectedItemId}
-        onToggleBatchSelect={onToggleBatchSelect}
+        onToggleBatchSelect={batchPanelOpen ? undefined : onToggleBatchSelect}
         fetchCoverOverride={fetchCoverOverride}
         clearCoverOverride={clearCoverOverride}
         onVisibleItemIdsChange={onVisibleItemIdsChange}

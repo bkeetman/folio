@@ -68,6 +68,7 @@ export type BatchTagMode = "append" | "replace" | "remove";
 
 export type BatchMetadataUpdatePayload = {
   itemIds: string[];
+  requestId?: string;
   authors?: string[];
   genres?: string[];
   authorMode?: BatchAuthorMode;
@@ -82,19 +83,6 @@ export type BatchMetadataUpdatePayload = {
   tagIds?: string[];
   tagMode?: BatchTagMode;
   clearTags?: boolean;
-};
-
-export type BatchMetadataUpdateResult = {
-  itemsUpdated: number;
-  authorsUpdated: number;
-  categoriesUpdated: number;
-  languageUpdated: number;
-  seriesUpdated: number;
-  seriesIndexUpdated: number;
-  yearsUpdated: number;
-  tagsUpdated: number;
-  changesQueued: number;
-  filesQueued: number;
 };
 
 export type Tag = { id: string; name: string; color?: string | null };

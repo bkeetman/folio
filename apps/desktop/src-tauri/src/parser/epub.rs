@@ -236,14 +236,23 @@ fn parse_opf(archive: &mut ZipArchive<File>, opf_path: &str) -> Result<(PartialM
 /// 1. Adding the cover image file
 /// 2. Updating the OPF manifest to include the cover
 /// 3. Adding metadata reference to the cover
-pub fn write_epub_cover(epub_path: &Path, cover_bytes: &[u8], cover_extension: &str) -> Result<(), String> {
+pub fn write_epub_cover(
+    epub_path: &Path,
+    cover_bytes: &[u8],
+    cover_extension: &str,
+) -> Result<(), String> {
+    let source_hash = crate::hash_file(epub_path).map_err(|err| err.to_string())?;
     // Read the entire EPUB into memory
     let file = File::open(epub_path).map_err(|e| format!("Failed to open EPUB: {}", e))?;
-    let mut archive = ZipArchive::new(file).map_err(|e| format!("Failed to read EPUB archive: {}", e))?;
+    let mut archive =
+        ZipArchive::new(file).map_err(|e| format!("Failed to read EPUB archive: {}", e))?;
 
     // Find the OPF path
     let opf_path = find_opf_path(&mut archive)?;
-    let opf_dir = Path::new(&opf_path).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    let opf_dir = Path::new(&opf_path)
+        .parent()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_default();
 
     // Determine cover filename and path within EPUB
     let cover_filename = format!("cover.{}", cover_extension);
@@ -254,13 +263,18 @@ pub fn write_epub_cover(epub_path: &Path, cover_bytes: &[u8], cover_extension: &
     };
 
     // Read the OPF file
-    let mut opf_file = archive.by_name(&opf_path).map_err(|e| format!("Failed to read OPF: {}", e))?;
+    let mut opf_file = archive
+        .by_name(&opf_path)
+        .map_err(|e| format!("Failed to read OPF: {}", e))?;
     let mut opf_content = String::new();
-    opf_file.read_to_string(&mut opf_content).map_err(|e| format!("Failed to read OPF content: {}", e))?;
+    opf_file
+        .read_to_string(&mut opf_content)
+        .map_err(|e| format!("Failed to read OPF content: {}", e))?;
     drop(opf_file);
 
     // Check if cover already exists in manifest
-    let has_cover_item = opf_content.contains("id=\"cover-image\"") || opf_content.contains("properties=\"cover-image\"");
+    let has_cover_item = opf_content.contains("id=\"cover-image\"")
+        || opf_content.contains("properties=\"cover-image\"");
 
     // Modify OPF to add cover reference if not present
     let modified_opf = if !has_cover_item {
@@ -269,49 +283,160 @@ pub fn write_epub_cover(epub_path: &Path, cover_bytes: &[u8], cover_extension: &
         opf_content.clone()
     };
 
-    // Collect all file names and contents from the archive
-    let mut files: Vec<(String, Vec<u8>)> = Vec::new();
-
-    // Re-open archive to read all files
-    let file = File::open(epub_path).map_err(|e| format!("Failed to reopen EPUB: {}", e))?;
-    let mut archive = ZipArchive::new(file).map_err(|e| format!("Failed to read EPUB archive: {}", e))?;
-
-    for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| format!("Failed to read entry: {}", e))?;
-        let name = entry.name().to_string();
-
-        // Skip the cover file if it exists (we'll replace it)
-        if name == cover_path_in_epub {
-            continue;
+    if modified_opf == opf_content {
+        if let Ok(mut entry) = archive.by_name(&cover_path_in_epub) {
+            let mut existing = Vec::new();
+            entry
+                .read_to_end(&mut existing)
+                .map_err(|err| err.to_string())?;
+            if existing == cover_bytes {
+                return Ok(());
+            }
         }
+    }
 
-        let mut content = Vec::new();
-        entry.read_to_end(&mut content).map_err(|e| format!("Failed to read entry content: {}", e))?;
+    publish_epub(
+        epub_path,
+        archive,
+        &source_hash,
+        &[
+            (opf_path, modified_opf.as_bytes()),
+            (cover_path_in_epub, cover_bytes),
+        ],
+        &[],
+        || Ok(()),
+    )
+}
 
-        // Replace OPF content with modified version
-        if name == opf_path {
-            files.push((name, modified_opf.as_bytes().to_vec()));
+/// Remove cover-image declarations and their image resources from the EPUB package.
+pub(crate) fn remove_epub_cover(path: &Path) -> Result<(), String> {
+    let source_hash = crate::hash_file(path).map_err(|err| err.to_string())?;
+    let file = File::open(path).map_err(|err| err.to_string())?;
+    let mut archive = ZipArchive::new(file).map_err(|err| err.to_string())?;
+    let opf_path = find_opf_path(&mut archive)?;
+    let mut source = String::new();
+    archive
+        .by_name(&opf_path)
+        .map_err(|err| err.to_string())?
+        .read_to_string(&mut source)
+        .map_err(|err| err.to_string())?;
+    let mut cover_ids = std::collections::HashSet::new();
+    let mut manifest = Vec::new();
+    let mut reader = Reader::from_str(&source);
+    loop {
+        match reader.read_event().map_err(|err| err.to_string())? {
+            Event::Start(node) | Event::Empty(node) => match node.local_name().as_ref() {
+                b"meta" if attribute(&node, b"name").as_deref() == Some("cover") => {
+                    if let Some(id) = attribute(&node, b"content") {
+                        cover_ids.insert(id);
+                    }
+                }
+                b"item" => {
+                    if let (Some(id), Some(href)) =
+                        (attribute(&node, b"id"), attribute(&node, b"href"))
+                    {
+                        if attribute(&node, b"properties").is_some_and(|properties| {
+                            properties
+                                .split_whitespace()
+                                .any(|property| property == "cover-image")
+                        }) {
+                            cover_ids.insert(id.clone());
+                        }
+                        manifest.push((id, href));
+                    }
+                }
+                _ => {}
+            },
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+
+    let cover_hrefs: std::collections::HashSet<_> = manifest
+        .into_iter()
+        .filter_map(|(id, href)| cover_ids.contains(&id).then_some(href))
+        .collect();
+    let mut writer = quick_xml::Writer::new(Vec::new());
+    let mut reader = Reader::from_str(&source);
+    let mut removed = false;
+    loop {
+        let event = reader.read_event().map_err(|err| err.to_string())?;
+        let node = match &event {
+            Event::Start(node) | Event::Empty(node) => Some(node),
+            Event::Eof => break,
+            _ => None,
+        };
+        let remove = node.is_some_and(|node| {
+            let has_cover_link =
+                |key| attribute(node, key).is_some_and(|value| cover_hrefs.contains(&value));
+            let has_cover_id =
+                |key| attribute(node, key).is_some_and(|value| cover_ids.contains(&value));
+            match node.local_name().as_ref() {
+                b"meta" => {
+                    attribute(node, b"name").as_deref() == Some("cover")
+                        || attribute(node, b"refines").is_some_and(|value| {
+                            value
+                                .strip_prefix('#')
+                                .is_some_and(|id| cover_ids.contains(id))
+                        })
+                }
+                b"item" => has_cover_id(b"id") || has_cover_link(b"href"),
+                b"itemref" => has_cover_id(b"idref"),
+                b"reference" => {
+                    has_cover_link(b"href") || attribute(node, b"type").as_deref() == Some("cover")
+                }
+                _ => false,
+            }
+        });
+        if remove {
+            if let Event::Start(node) = event {
+                reader
+                    .read_to_end(node.name())
+                    .map_err(|err| err.to_string())?;
+            }
+            removed = true;
         } else {
-            files.push((name, content));
+            writer.write_event(event).map_err(|err| err.to_string())?;
         }
     }
-
-    // Add the cover image
-    files.push((cover_path_in_epub, cover_bytes.to_vec()));
-
-    // Write the new EPUB
-    let output_file = File::create(epub_path).map_err(|e| format!("Failed to create output EPUB: {}", e))?;
-    let mut zip_writer = ZipWriter::new(output_file);
-    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-
-    for (name, content) in files {
-        zip_writer.start_file(&name, options).map_err(|e| format!("Failed to write file {}: {}", name, e))?;
-        zip_writer.write_all(&content).map_err(|e| format!("Failed to write content for {}: {}", name, e))?;
+    if !removed {
+        return Ok(());
     }
 
-    zip_writer.finish().map_err(|e| format!("Failed to finalize EPUB: {}", e))?;
+    let parent = Path::new(&opf_path).parent().unwrap_or(Path::new(""));
+    let removals = cover_hrefs
+        .into_iter()
+        .filter_map(|href| {
+            let href = urlencoding::decode(&href).ok()?;
+            let mut path = std::path::PathBuf::new();
+            for part in parent.join(href.as_ref()).components() {
+                match part {
+                    std::path::Component::Normal(name) => path.push(name),
+                    std::path::Component::CurDir => {}
+                    std::path::Component::ParentDir if path.pop() => {}
+                    _ => return None,
+                }
+            }
+            let name = path.to_string_lossy().replace('\\', "/");
+            (name != opf_path && name != "META-INF/container.xml").then_some(name)
+        })
+        .collect::<Vec<_>>();
+    publish_epub(
+        path,
+        archive,
+        &source_hash,
+        &[(opf_path, &writer.into_inner())],
+        &removals,
+        || Ok(()),
+    )
+}
 
-    Ok(())
+fn attribute(node: &quick_xml::events::BytesStart<'_>, name: &[u8]) -> Option<String> {
+    node.try_get_attribute(name)
+        .ok()??
+        .unescape_value()
+        .ok()
+        .map(|value| value.into_owned())
 }
 
 /// Add cover image reference to OPF content
@@ -480,4 +605,83 @@ fn escape_xml(s: &str) -> String {
      .replace('>', "&gt;")
      .replace('"', "&quot;")
      .replace('\'', "&apos;")
+}
+
+/// Publish a complete replacement in the same directory as the source.
+pub(crate) fn publish_epub(
+    path: &Path,
+    mut archive: ZipArchive<File>,
+    source_hash: &str,
+    replacements: &[(String, &[u8])],
+    removals: &[String],
+    before_publish: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let metadata = std::fs::symlink_metadata(path).map_err(|err| err.to_string())?;
+    if !metadata.is_file() {
+        return Err("The EPUB path must refer to a regular file.".to_string());
+    }
+    let staging = path.with_file_name(format!(".folio-epub-{}.tmp", uuid::Uuid::new_v4()));
+    let output = File::options()
+        .write(true)
+        .create_new(true)
+        .open(&staging)
+        .map_err(|err| format!("Could not stage EPUB: {err}"))?;
+    let result = (|| {
+        let mut writer = ZipWriter::new(output);
+        let stored =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        writer
+            .start_file("mimetype", stored)
+            .map_err(|err| err.to_string())?;
+        writer
+            .write_all(b"application/epub+zip")
+            .map_err(|err| err.to_string())?;
+        for index in 0..archive.len() {
+            let entry = archive.by_index(index).map_err(|err| err.to_string())?;
+            let name = entry.name();
+            if name == "mimetype"
+                || removals.iter().any(|removed| removed == name)
+                || replacements
+                    .iter()
+                    .any(|(replacement, _)| replacement == name)
+            {
+                continue;
+            }
+            writer.raw_copy_file(entry).map_err(|err| err.to_string())?;
+        }
+        for (name, bytes) in replacements {
+            writer
+                .start_file(name, stored)
+                .map_err(|err| err.to_string())?;
+            writer.write_all(bytes).map_err(|err| err.to_string())?;
+        }
+        let output = writer.finish().map_err(|err| err.to_string())?;
+        output
+            .set_permissions(metadata.permissions())
+            .map_err(|err| err.to_string())?;
+        output.sync_all().map_err(|err| err.to_string())?;
+        drop(output);
+        drop(archive);
+        let mut staged = ZipArchive::new(File::open(&staging).map_err(|err| err.to_string())?)
+            .map_err(|err| err.to_string())?;
+        for index in 0..staged.len() {
+            let mut entry = staged.by_index(index).map_err(|err| err.to_string())?;
+            std::io::copy(&mut entry, &mut std::io::sink()).map_err(|err| err.to_string())?;
+        }
+        drop(staged);
+        before_publish()?;
+        if crate::hash_file(path).map_err(|err| err.to_string())? != source_hash {
+            return Err(
+                "The EPUB changed while Folio prepared the write. Review the file before retrying."
+                    .to_string(),
+            );
+        }
+        std::fs::rename(&staging, path).map_err(|err| format!("Could not replace EPUB: {err}"))
+    })();
+    if result.is_err() {
+        if let Err(error) = std::fs::remove_file(&staging) {
+            log::warn!("Failed to clean up EPUB staging file: {error}");
+        }
+    }
+    result
 }

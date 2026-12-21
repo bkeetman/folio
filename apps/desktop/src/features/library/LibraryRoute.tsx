@@ -1,6 +1,6 @@
+import { type ApplyBatchMetadata } from "./batch-save";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type {
-  BatchMetadataUpdatePayload,
   LibraryItem,
   View,
 } from "../../types/library";
@@ -32,7 +32,7 @@ export type LibraryRouteProps = {
   libraryReady: boolean;
   libraryItems: LibraryItem[];
   feature: LibraryFeature;
-  onApplyBatchMetadata: (payload: BatchMetadataUpdatePayload) => Promise<boolean>;
+  onApplyBatchMetadata: ApplyBatchMetadata;
   onRemoveSelectedBooks: (itemIds: string[]) => Promise<boolean>;
   fetchCoverOverride: (itemId: string, force?: boolean) => Promise<void>;
   clearCoverOverride: (itemId: string) => void;
@@ -229,6 +229,7 @@ function LibraryBooksRoute({
       isDesktop={isDesktop}
       libraryItemsLength={libraryItems.length}
       filteredBooks={route.sortedBooks}
+      allBooks={feature.allBooks}
       selectedItemId={feature.selectedItemId}
       selectedBatchItemIds={route.selectedBatchItemIds}
       setSelectedItemId={feature.setSelectedItemId}

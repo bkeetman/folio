@@ -1,5 +1,5 @@
 import { Grip, List, Search } from "lucide-react";
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { getTagColorClass } from "../../lib/tagColors";
 import { cn } from "../../lib/utils";
@@ -23,7 +23,9 @@ type LibraryToolbarProps = {
     selectedTagIds: string[];
     setSelectedTagIds: Dispatch<SetStateAction<string[]>>;
     batchPanelOpen: boolean;
-    setBatchPanelOpen: Dispatch<SetStateAction<boolean>>;
+    batchPanelLocked: boolean;
+    batchTriggerRef: RefObject<HTMLButtonElement | null>;
+    onToggleBatchPanel: () => void;
     selectedBatchCount: number;
     grid: boolean;
     setGrid: Dispatch<SetStateAction<boolean>>;
@@ -43,7 +45,9 @@ export function LibraryToolbar({
     selectedTagIds,
     setSelectedTagIds,
     batchPanelOpen,
-    setBatchPanelOpen,
+    batchPanelLocked,
+    batchTriggerRef,
+    onToggleBatchPanel,
     selectedBatchCount,
     grid,
     setGrid,
@@ -79,7 +83,10 @@ export function LibraryToolbar({
                     {/* Batch Edit Toggle */}
                     <button
                         type="button"
-                        onClick={() => setBatchPanelOpen((current) => !current)}
+                        ref={batchTriggerRef}
+                        onClick={onToggleBatchPanel}
+                        disabled={batchPanelLocked}
+                        aria-expanded={batchPanelOpen}
                         className={cn(
                             "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[11px] font-medium transition-colors",
                             batchPanelOpen

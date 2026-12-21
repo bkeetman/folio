@@ -1,3 +1,4 @@
+import { needsBatchRetry, type ApplyBatchMetadata, type BatchBookState } from "../../features/library/batch-save";
 import {
     Check,
     ChevronDown,
@@ -8,8 +9,10 @@ import {
     X
 } from "lucide-react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { BatchChangeMatrix } from "./BatchChangeMatrix";
+import { countResultsOutsideBatch } from "../../features/library/batch-selection";
 import { useAuthorSuggestions } from "../../hooks/useAuthorSuggestions";
 import { PREDEFINED_BOOK_CATEGORIES } from "../../lib/categories";
 import { LANGUAGE_OPTIONS } from "../../lib/languageFlags";
@@ -27,13 +30,29 @@ import { Button } from "../ui/Button";
 type BatchOperationsBarProps = {
     filteredBooks: BookDisplay[];
     selectedBatchItemIds: Set<string>;
-    onSetBatchSelection: (ids: string[]) => void;
-    onClearBatchSelection: () => void;
-    onApplyBatchMetadata: (payload: BatchMetadataUpdatePayload) => Promise<boolean>;
+    allBooks: BookDisplay[];
+    onApplyBatchMetadata: ApplyBatchMetadata;
     onRemoveSelectedBooks: (itemIds: string[]) => Promise<boolean>;
     tags: Tag[];
     isDesktop: boolean;
     onClose: () => void;
+    onBusyChange: (busy: boolean) => void;
+};
+
+const catalogLabels = {
+    waiting: "Waiting",
+    saving: "Saving",
+    saved: "Saved",
+    unchanged: "Unchanged",
+    failed: "Failed to save",
+};
+
+const fileLabels = {
+    pending: "Queued",
+    writing: "Writing",
+    applied: "Written",
+    error: "Write failed",
+    missing: "Unavailable",
 };
 
 function parseAuthorsInput(value: string): string[] {
@@ -46,19 +65,24 @@ function parseAuthorsInput(value: string): string[] {
 export function BatchOperationsBar({
     filteredBooks,
     selectedBatchItemIds,
-    onSetBatchSelection,
-    onClearBatchSelection,
+    allBooks,
     onApplyBatchMetadata,
     onRemoveSelectedBooks,
     tags,
     isDesktop,
     onClose,
+    onBusyChange,
 }: BatchOperationsBarProps) {
     const { t } = useTranslation();
     const selectedBatchCount = selectedBatchItemIds.size;
-    const filteredBookIds = useMemo(() => filteredBooks.map((book) => book.id), [filteredBooks]);
+    const outsideCount = countResultsOutsideBatch(selectedBatchItemIds, filteredBooks);
+    const [batchBooks] = useState(() => allBooks.filter(({ id }) => selectedBatchItemIds.has(id)));
 
     // Batch State
+    const headingRef = useRef<HTMLHeadingElement>(null);
+    const [review, setReview] = useState<BatchMetadataUpdatePayload | null>(null);
+    const [results, setResults] = useState<BatchBookState[] | null>(null);
+    const [saveMessage, setSaveMessage] = useState<string | null>(null);
     const [batchApplying, setBatchApplying] = useState(false);
     const [batchRemoving, setBatchRemoving] = useState(false);
     const [batchCategories, setBatchCategories] = useState<string[]>([]);
@@ -79,6 +103,8 @@ export function BatchOperationsBar({
     const [batchClearPublishedYear, setBatchClearPublishedYear] = useState(false);
     const [batchTagMode, setBatchTagMode] = useState<BatchTagMode>("append");
     const [batchClearTags, setBatchClearTags] = useState(false);
+
+    useEffect(() => { headingRef.current?.focus(); }, [review]);
 
     // Computed
     const availableBatchCategories = useMemo(
@@ -229,12 +255,6 @@ export function BatchOperationsBar({
     ]);
 
     const hasBatchDraft = draftFieldCount > 0;
-    const hasFilteredBooks = filteredBookIds.length > 0;
-    const allFilteredSelected = useMemo(() => {
-        if (!hasFilteredBooks || selectedBatchCount !== filteredBookIds.length) return false;
-        return filteredBookIds.every((id) => selectedBatchItemIds.has(id));
-    }, [filteredBookIds, hasFilteredBooks, selectedBatchCount, selectedBatchItemIds]);
-
     const resetBatchDraft = useCallback(() => {
         setBatchClearLanguage(false);
         setBatchClearSeries(false);
@@ -255,7 +275,7 @@ export function BatchOperationsBar({
         setShowAdvanced(false);
     }, [clearAuthorSuggestions]);
 
-    const handleApplyBatch = async () => {
+    const handleReviewBatch = () => {
         if (batchApplying || batchRemoving || selectedBatchCount === 0) return;
         if (!batchClearPublishedYear && parsedBatchYear.invalid) return;
         if (!batchClearSeriesIndex && parsedBatchSeriesIndex.invalid) return;
@@ -292,20 +312,31 @@ export function BatchOperationsBar({
         // Defensive check
         if (Object.keys(payload).length === 1) return;
 
+        setReview({ ...payload, requestId: crypto.randomUUID() });
+    };
+
+    const handleSaveBatch = async () => {
+        if (!review || batchApplying) return;
         setBatchApplying(true);
+        onBusyChange(true);
+        setSaveMessage(null);
         try {
-            const saved = await onApplyBatchMetadata(payload);
-            if (!saved) return;
-            resetBatchDraft();
-            onClose(); // Optional: close panel on success
+            const books = results ?? review.itemIds.map((itemId): BatchBookState => ({
+                itemId, catalog: "waiting", files: [],
+            }));
+            if (!await onApplyBatchMetadata(review, books, setResults)) {
+                setSaveMessage(t("library.batchBusy"));
+            }
         } finally {
             setBatchApplying(false);
+            onBusyChange(false);
         }
     };
 
     const handleRemoveSelected = async () => {
         if (batchApplying || batchRemoving || selectedBatchCount === 0) return;
         setBatchRemoving(true);
+        onBusyChange(true);
         try {
             const removed = await onRemoveSelectedBooks(Array.from(selectedBatchItemIds));
             if (removed) {
@@ -313,8 +344,53 @@ export function BatchOperationsBar({
             }
         } finally {
             setBatchRemoving(false);
+            onBusyChange(false);
         }
     };
+
+    if (review) {
+        return (
+            <section aria-labelledby="batch-review-heading"
+                className="space-y-3 rounded-lg border border-app-border bg-app-surface p-3 text-xs">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 id="batch-review-heading" ref={headingRef} tabIndex={-1} className="text-sm font-semibold">{t("library.batchReview", { count: selectedBatchCount })}</h2>
+                    <span className="text-app-ink-muted">{t("library.batchOutsideResults", { count: outsideCount })}</span>
+                </div>
+                <BatchChangeMatrix books={batchBooks} payload={review} tags={tags} />
+                {results && (
+                    <ul className="divide-y divide-app-border rounded-md border border-app-border">
+                        {results.map((book) => (
+                            <li key={book.itemId} className="space-y-1 break-words p-2">
+                                <strong>{batchBooks.find(({ id }) => id === book.itemId)?.title ?? book.itemId}</strong>
+                                <div>Library · {catalogLabels[book.catalog]}{book.error && ` · ${book.error}`}</div>
+                                <div>EPUB queue · {book.files.length ? `${book.files.length} file operations recorded` : "No file operation"}</div>
+                                {book.files.map((file, index) => (
+                                    <div key={file.id}>EPUB {index + 1} · {fileLabels[file.status]}{file.error && ` · ${file.error}`}</div>
+                                ))}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                <p role="status">{batchApplying && results
+                    ? t("library.batchSavingProgress", {
+                        done: results.filter(({ catalog, files }) => catalog !== "waiting" && catalog !== "saving" &&
+                            !files.some(({ status }) => status === "pending" || status === "writing")).length,
+                        count: selectedBatchCount,
+                    })
+                    : batchApplying ? "Starting Save…" : ""}</p>
+                {saveMessage && <p role="alert">{saveMessage}</p>}
+                <div className="flex flex-wrap justify-end gap-2">
+                    {!results && <Button disabled={batchApplying} onClick={() => setReview(null)}>Back to editing</Button>}
+                    <Button disabled={batchApplying} onClick={onClose}>{results ? "Done" : "Cancel"}</Button>
+                    {(!results || results.some(needsBatchRetry)) && (
+                        <Button variant="primary" disabled={batchApplying} onClick={() => void handleSaveBatch()}>
+                            {results ? t("library.batchRetryUnfinished") : t("library.batchSaveBooks", { count: selectedBatchCount })}
+                        </Button>
+                    )}
+                </div>
+            </section>
+        );
+    }
 
     return (
         <div
@@ -328,30 +404,17 @@ export function BatchOperationsBar({
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-3 border-b border-transparent">
 
                 {/* Selection Status */}
-                <div className="flex items-center gap-2 min-w-[220px]">
+                <div className="flex items-center gap-2">
                     <div className="flex h-6 w-6 items-center justify-center rounded-full bg-app-accent/10 text-app-accent-strong">
                         <Check size={14} strokeWidth={3} />
                     </div>
                     <div className="flex flex-col gap-1">
-                        <span className="text-[11px] font-bold text-app-ink leading-tight">
+                        <h2 ref={headingRef} tabIndex={-1} className="text-xs font-bold text-app-ink leading-tight">
                             {t("library.batchSelectedCount", { count: selectedBatchCount })}
+                        </h2>
+                        <span className="text-xs text-app-ink-muted">
+                            {t("library.batchOutsideResults", { count: outsideCount })}
                         </span>
-                        <div className="flex items-center gap-1.5">
-                            <button
-                                onClick={() => onClearBatchSelection()}
-                                disabled={selectedBatchCount === 0 || batchApplying || batchRemoving}
-                                className="h-6 rounded-md px-2 text-[10px] text-app-ink-muted transition-colors hover:bg-app-surface-hover hover:text-app-ink disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                {t("library.batchClearSelection")}
-                            </button>
-                            <button
-                                onClick={() => onSetBatchSelection(filteredBookIds)}
-                                disabled={!hasFilteredBooks || allFilteredSelected || batchApplying || batchRemoving}
-                                className="h-6 rounded-md border border-app-border-soft bg-app-bg px-2 text-[10px] font-medium text-app-ink transition-colors hover:bg-app-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                {t("library.batchSelectFiltered", { count: filteredBookIds.length })}
-                            </button>
-                        </div>
                     </div>
                 </div>
 
@@ -364,6 +427,7 @@ export function BatchOperationsBar({
                     <div className="group relative inline-flex items-center">
                         <Layers size={14} className="absolute left-2 text-app-ink-muted" />
                         <select
+                            aria-label="Choose a replacement category"
                             className="h-8 rounded-md border border-app-border-soft bg-app-bg pl-7 pr-8 text-[11px] text-app-ink focus:border-app-accent focus:ring-1 focus:ring-app-accent outline-none appearance-none cursor-pointer hover:bg-app-surface-hover transition-colors min-w-[140px]"
                             onChange={(e) => {
                                 if (e.target.value) {
@@ -382,6 +446,7 @@ export function BatchOperationsBar({
                     <div className="group relative inline-flex items-center">
                         <TagIcon size={14} className="absolute left-2 text-app-ink-muted" />
                         <select
+                            aria-label="Choose tags"
                             className="h-8 rounded-md border border-app-border-soft bg-app-bg pl-7 pr-8 text-[11px] text-app-ink focus:border-app-accent focus:ring-1 focus:ring-app-accent outline-none appearance-none cursor-pointer hover:bg-app-surface-hover transition-colors min-w-[120px]"
                             onChange={(e) => {
                                 if (e.target.value) {
@@ -399,6 +464,7 @@ export function BatchOperationsBar({
                     <div className="group relative inline-flex items-center">
                         <select
                             value={batchTagMode}
+                            aria-label="Tag operation"
                             onChange={(e) => setBatchTagMode(e.target.value as BatchTagMode)}
                             className="h-8 rounded-md border border-app-border-soft bg-app-bg px-2 pr-8 text-[11px] text-app-ink focus:border-app-accent focus:ring-1 focus:ring-app-accent outline-none appearance-none cursor-pointer hover:bg-app-surface-hover transition-colors min-w-[92px]"
                         >
@@ -445,7 +511,7 @@ export function BatchOperationsBar({
                             ))}
                         </div>
                     )}
-                    <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
+                    <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
                         <Button
                             variant="danger"
                             size="sm"
@@ -482,9 +548,9 @@ export function BatchOperationsBar({
                                 batchApplying ||
                                 batchRemoving
                             }
-                            onClick={() => void handleApplyBatch()}
+                            onClick={handleReviewBatch}
                         >
-                            {batchApplying ? t("library.saving") : t("library.apply")}
+                            {t("library.batchReviewChanges")}
                         </Button>
                     </div>
                 </div>
