@@ -1,4 +1,4 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LibraryGrid } from "../components/LibraryGrid";
@@ -49,6 +49,7 @@ type LibraryViewProps = {
   totalBookCount: number;
   onRemoveFilter: (filter: ActiveLibraryFilter) => void;
   onClearFilters: () => void;
+  savedViewsMenu?: ReactNode;
   enrichingItems: Set<string>;
 };
 
@@ -85,6 +86,7 @@ export function LibraryView({
   totalBookCount,
   onRemoveFilter,
   onClearFilters,
+  savedViewsMenu,
   enrichingItems,
 }: LibraryViewProps) {
   const { t } = useTranslation();
@@ -121,6 +123,7 @@ export function LibraryView({
         selectedBatchCount={selectedBatchCount}
         grid={grid}
         setGrid={setGrid}
+        savedViewsMenu={savedViewsMenu}
       />
 
       {/* Batch Operations Bar */}

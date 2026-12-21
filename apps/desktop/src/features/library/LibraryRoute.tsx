@@ -4,6 +4,7 @@ import type {
   LibraryItem,
   View,
 } from "../../types/library";
+import { SavedViewsMenu } from "../../components/library/SavedViewsMenu";
 import { AuthorsView } from "../../sections/AuthorsView";
 import { CategoriesView } from "../../sections/CategoriesView";
 import { LibraryView } from "../../sections/LibraryView";
@@ -14,6 +15,8 @@ import {
   removeActiveLibraryFilter,
 } from "./active-filters";
 import type { LibraryFilterCriteria } from "./library-model";
+import { matchesSavedView, type SavedLibraryView, type SavedViewSnapshot } from "./saved-views";
+import { useSavedLibraryViews } from "./useSavedLibraryViews";
 import type { LibraryFeature } from "./useLibraryFeature";
 import { useLibraryRouteState } from "./useLibraryRouteState";
 
@@ -163,6 +166,39 @@ function LibraryBooksRoute({
     selectedSeries: feature.selectedSeries,
     selectedGenres: feature.selectedGenres,
   };
+  const savedViews = useSavedLibraryViews();
+  const snapshot: SavedViewSnapshot = {
+    query: criteria.query,
+    format: criteria.format,
+    status: criteria.status,
+    tagIds: criteria.selectedTagIds,
+    authors: criteria.selectedAuthorNames,
+    series: criteria.selectedSeries,
+    categories: criteria.selectedGenres,
+    grid: route.grid,
+    sort: route.librarySort,
+  };
+  const activeViewId =
+    savedViews.views.find((view) => matchesSavedView(view, snapshot))?.id ?? null;
+  const applySavedView = (view: SavedLibraryView) => {
+    const knownTagIds = new Set(feature.tags.map((tag) => tag.id));
+    feature.workspace.dispatch({
+      type: "applyView",
+      view: {
+        queryInput: view.query,
+        format: view.format,
+        status: view.status,
+        // Tags deleted since the view was saved are dropped rather than
+        // silently producing an empty result set.
+        selectedTagIds: view.tagIds.filter((tagId) => knownTagIds.has(tagId)),
+        grid: view.grid,
+        sort: view.sort,
+      },
+    });
+    feature.setSelectedAuthorNames(view.authors);
+    feature.setSelectedSeries(view.series);
+    feature.setSelectedGenres(view.categories);
+  };
   const applyCriteria = (next: LibraryFilterCriteria) => {
     clearRouteSelection();
     if (next.query !== criteria.query) route.setQueryInput(next.query);
@@ -214,6 +250,18 @@ function LibraryBooksRoute({
       totalBookCount={feature.allBooks.length}
       onRemoveFilter={(filter) => applyCriteria(removeActiveLibraryFilter(criteria, filter))}
       onClearFilters={() => applyCriteria(clearLibraryFilters())}
+      savedViewsMenu={
+        <SavedViewsMenu
+          views={savedViews.views}
+          activeViewId={activeViewId}
+          issue={savedViews.issue}
+          saveFailed={savedViews.saveFailed}
+          onApply={applySavedView}
+          onSave={(name) => savedViews.save(name, snapshot)}
+          onRename={savedViews.rename}
+          onDelete={savedViews.remove}
+        />
+      }
       enrichingItems={enrichingItems}
     />
   );

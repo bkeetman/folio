@@ -1,5 +1,5 @@
 import { Grip, List, Search } from "lucide-react";
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { getTagColorClass } from "../../lib/tagColors";
 import { cn } from "../../lib/utils";
@@ -27,6 +27,7 @@ type LibraryToolbarProps = {
     selectedBatchCount: number;
     grid: boolean;
     setGrid: Dispatch<SetStateAction<boolean>>;
+    savedViewsMenu?: ReactNode;
 };
 
 export function LibraryToolbar({
@@ -46,6 +47,7 @@ export function LibraryToolbar({
     selectedBatchCount,
     grid,
     setGrid,
+    savedViewsMenu,
 }: LibraryToolbarProps) {
     const { t } = useTranslation();
 
@@ -155,12 +157,15 @@ export function LibraryToolbar({
                     </select>
                 </div>
 
+                <div className="ml-auto" />
+                {savedViewsMenu}
+
                 {/* Batch Edit Toggle */}
                 <button
                     type="button"
                     onClick={() => setBatchPanelOpen((current) => !current)}
                     className={cn(
-                        "ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[11px] font-medium transition-colors",
+                        "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[11px] font-medium transition-colors",
                         batchPanelOpen
                             ? "border-[var(--app-accent)] bg-app-accent/10 text-app-accent-strong"
                             : "border-[var(--app-border-soft)] bg-app-surface text-app-ink-muted hover:text-app-ink hover:border-[var(--app-border)]"
