@@ -3,6 +3,7 @@ import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, SetStateAction } fr
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { confirm, invoke, open } from "../platform/native";
+import { coverBlobFromPayload } from "../features/covers/cover-payload";
 import { Button, Input } from "../components/ui";
 import { useAuthorSuggestions } from "../hooks/useAuthorSuggestions";
 import { LANGUAGE_OPTIONS } from "../lib/languageFlags";
@@ -192,16 +193,15 @@ export function BookEditView({
     const loadLocalCoverBlob = useCallback(async (itemId: string) => {
         try {
             if (activeItemIdRef.current !== itemId) return false;
-            const result = await invoke<{ mime: string; bytes: number[] } | null>("get_cover_blob", { itemId });
+            const blob = coverBlobFromPayload(await invoke<unknown>("get_cover_blob", { itemId }));
             if (activeItemIdRef.current !== itemId) return false;
-            if (!result) {
+            if (!blob) {
                 setLocalCoverUrl((previous) => {
                     if (previous) URL.revokeObjectURL(previous);
                     return null;
                 });
                 return false;
             }
-            const blob = new Blob([new Uint8Array(result.bytes)], { type: result.mime });
             const url = URL.createObjectURL(blob);
             setLocalCoverUrl((previous) => {
                 if (previous) URL.revokeObjectURL(previous);

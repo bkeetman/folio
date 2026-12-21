@@ -8,11 +8,19 @@
  *   pnpm bench:library -- --sizes 50000 --iterations 50
  *   pnpm bench:library -- --json
  *
+ * Cover delivery (issue #22) is measured too: the webview-side decode cost
+ * and IPC payload size of the legacy JSON number array versus the raw
+ * ArrayBuffer response, and the cost of driving the bounded cover cache and
+ * loader through a full scroll of each library size.
+ *
  * Render cost is not measured here: the grid and list are virtualised
  * (@tanstack/react-virtual), so DOM work is bounded by the viewport and needs
  * a real browser layout to measure meaningfully.
  */
 import { performance } from "node:perf_hooks";
+import { CoverCache } from "../src/features/covers/cover-cache";
+import { CoverLoader } from "../src/features/covers/cover-loader";
+import { decodeCoverPayload } from "../src/features/covers/cover-payload";
 import { describeActiveLibraryFilters } from "../src/features/library/active-filters";
 import {
   filterLibraryBooks,
@@ -156,7 +164,92 @@ function measure(run: () => unknown, iterations: number) {
   return { median: at(0.5), p95: at(0.95), max: samples[samples.length - 1] };
 }
 
-function main() {
+/** Deterministic JPEG-like bytes (valid SOI marker, pseudo-random body). */
+function syntheticCover(size: number): Uint8Array<ArrayBuffer> {
+  const random = mulberry32(size);
+  const bytes = new Uint8Array(size);
+  for (let index = 0; index < size; index += 1) bytes[index] = Math.floor(random() * 256);
+  bytes.set([0xff, 0xd8, 0xff, 0xe0], 0);
+  return bytes;
+}
+
+type CoverResult = { scenario: string; median: number; p95: number; max: number; note: string };
+
+function coverDecodeResults(iterations: number): CoverResult[] {
+  const results: CoverResult[] = [];
+  for (const kilobytes of [50, 200, 500]) {
+    const bytes = syntheticCover(kilobytes * 1024);
+    // What serde sent for Vec<u8>: a JSON array of numbers.
+    const legacyJson = JSON.stringify({ mime: "image/jpeg", bytes: Array.from(bytes) });
+    const raw = bytes.buffer.slice(0);
+    const legacy = measure(() => {
+      const cover = decodeCoverPayload(JSON.parse(legacyJson));
+      return new Blob([cover!.bytes], { type: cover!.mime });
+    }, iterations);
+    const direct = measure(() => {
+      const cover = decodeCoverPayload(raw);
+      return new Blob([cover!.bytes], { type: cover!.mime });
+    }, iterations);
+    const ratio = (legacyJson.length / bytes.byteLength).toFixed(2);
+    results.push({
+      scenario: `${kilobytes} KB cover · legacy JSON number array`,
+      ...legacy,
+      note: `${(legacyJson.length / 1024).toFixed(0)} KB over IPC (${ratio}×)`,
+    });
+    results.push({
+      scenario: `${kilobytes} KB cover · raw ArrayBuffer`,
+      ...direct,
+      note: `${kilobytes} KB over IPC (1.00×)`,
+    });
+  }
+  return results;
+}
+
+/**
+ * Scrolls a covers grid from top to bottom (60 visible, 20 per step) through
+ * the real CoverLoader + CoverCache with instant loads, and reports the
+ * synchronous cost per viewport update plus the cache bound actually reached.
+ */
+async function coverScrollResult(size: number): Promise<CoverResult> {
+  const coverBytes = 200 * 1024;
+  let revoked = 0;
+  let peakEntries = 0;
+  let peakBytes = 0;
+  const cache = new CoverCache({ revoke: () => { revoked += 1; } });
+  const loader = new CoverLoader<number>({
+    load: async () => coverBytes,
+    isSatisfied: (itemId) => cache.has(itemId),
+    onLoaded: (itemId, bytes) => {
+      cache.set(itemId, `blob:${itemId}`, bytes);
+      peakEntries = Math.max(peakEntries, cache.size);
+      peakBytes = Math.max(peakBytes, cache.totalBytes);
+    },
+  });
+  const ids = Array.from({ length: size }, (_, index) => `book-${index}`);
+  const samples: number[] = [];
+  for (let top = 0; top + 60 <= size; top += 20) {
+    const visible = ids.slice(top, top + 60);
+    const start = performance.now();
+    cache.setProtected(visible);
+    loader.setVisible(visible);
+    samples.push(performance.now() - start);
+    // Let roughly half of the queued loads finish before the next scroll step.
+    await Promise.resolve();
+  }
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  loader.dispose();
+  samples.sort((left, right) => left - right);
+  const at = (quantile: number) => samples[Math.min(samples.length - 1, Math.floor(quantile * samples.length))];
+  return {
+    scenario: `scroll ${size} covers (60 visible, step 20)`,
+    median: at(0.5),
+    p95: at(0.95),
+    max: samples[samples.length - 1],
+    note: `started ${loader.stats.started}, cancelled ${loader.stats.cancelled}, peak ${peakEntries} entries / ${(peakBytes / 1048576).toFixed(0)} MiB, revoked ${revoked}`,
+  };
+}
+
+async function main() {
   const args = parseArgs(process.argv.slice(2));
   const results: Array<{ size: number; scenario: string; median: number; p95: number; max: number }> = [];
 
@@ -167,8 +260,11 @@ function main() {
     }
   }
 
+  const covers = [...coverDecodeResults(args.iterations)];
+  for (const size of args.sizes) covers.push(await coverScrollResult(size));
+
   if (args.json) {
-    console.log(JSON.stringify({ node: process.version, iterations: args.iterations, results }, null, 2));
+    console.log(JSON.stringify({ node: process.version, iterations: args.iterations, results, covers }, null, 2));
     return;
   }
 
@@ -188,6 +284,17 @@ function main() {
     });
     console.log(`${name.padEnd(width)} | ${cells.join(" | ")}`);
   }
+
+  console.log("\nCover delivery (issue #22). Times in ms (median / p95 / max).\n");
+  const coverWidth = Math.max(...covers.map((cover) => cover.scenario.length));
+  for (const cover of covers) {
+    console.log(
+      `${cover.scenario.padEnd(coverWidth)} | ${format(cover.median)} /${format(cover.p95)} /${format(cover.max)} | ${cover.note}`,
+    );
+  }
 }
 
-main();
+void main().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});
