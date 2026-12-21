@@ -48,6 +48,10 @@ export function LibraryRoute({
   scrollContainerRef,
   enrichingItems,
 }: LibraryRouteProps) {
+  // Drilling into one author, series or category from an overview route starts
+  // a fresh discovery context; plain navigation away and back keeps it.
+  const startDrilldown = () => feature.workspace.dispatch({ type: "startDrilldown" });
+
   if (view === "library" || view === "library-books") {
     if (!libraryReady) {
       return (
@@ -80,7 +84,10 @@ export function LibraryRoute({
         authors={feature.uniqueAuthors}
         selectedAuthorNames={feature.selectedAuthorNames}
         setSelectedItemId={feature.setSelectedItemId}
-        setSelectedAuthorNames={feature.setSelectedAuthorNames}
+        setSelectedAuthorNames={(value) => {
+          startDrilldown();
+          feature.setSelectedAuthorNames(value);
+        }}
         setSelectedGenres={feature.setSelectedGenres}
         setView={setView}
       />
@@ -92,7 +99,10 @@ export function LibraryRoute({
       <SeriesView
         series={feature.uniqueSeries}
         books={feature.allBooks}
-        setSelectedSeries={feature.setSelectedSeries}
+        setSelectedSeries={(value) => {
+          startDrilldown();
+          feature.setSelectedSeries(value);
+        }}
         setSelectedGenres={feature.setSelectedGenres}
         setView={setView}
         onSelectBook={(bookId) => {
@@ -107,7 +117,10 @@ export function LibraryRoute({
     return (
       <CategoriesView
         categories={feature.uniqueCategories}
-        setSelectedGenres={feature.setSelectedGenres}
+        setSelectedGenres={(value) => {
+          startDrilldown();
+          feature.setSelectedGenres(value);
+        }}
         setView={setView}
       />
     );
@@ -134,6 +147,7 @@ function LibraryBooksRoute({
   enrichingItems,
 }: LibraryBooksRouteProps) {
   const route = useLibraryRouteState({
+    workspace: feature.workspace,
     allBooks: feature.allBooks,
     selectedAuthorNames: feature.selectedAuthorNames,
     selectedSeries: feature.selectedSeries,
