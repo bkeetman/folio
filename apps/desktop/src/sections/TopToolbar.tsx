@@ -1,16 +1,11 @@
-import { Download, LayoutGrid, List, Search } from "lucide-react";
-import type { Dispatch, SetStateAction } from "react";
+import { Download } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Badge, Button, Input } from "../components/ui";
+import { Badge, Button } from "../components/ui";
 import type { ActivityLogItem, OperationProgress, View } from "../types/library";
 
 type TopToolbarProps = {
   view: View;
   checkForUpdates: (silent: boolean) => void;
-  query: string;
-  setQuery: Dispatch<SetStateAction<string>>;
-  grid: boolean;
-  setGrid: Dispatch<SetStateAction<boolean>>;
   libraryReady: boolean;
   updateStatus: string | null;
   updateAvailable: boolean;
@@ -23,10 +18,6 @@ type TopToolbarProps = {
 export function TopToolbar({
   view,
   checkForUpdates,
-  query,
-  setQuery,
-  grid,
-  setGrid,
   libraryReady,
   updateStatus,
   updateAvailable,
@@ -111,47 +102,6 @@ export function TopToolbar({
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="relative w-48">
-              <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--app-ink-muted)]" />
-              <Input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("topbar.searchPlaceholder")}
-                className="pl-8"
-              />
-            </div>
-            {!view.startsWith("library") && (
-              <div className="flex items-center rounded-md border border-transparent bg-[var(--app-panel)] p-1">
-                <Button
-                  variant="toolbar"
-                  size="sm"
-                  data-active={grid}
-                  className={
-                    grid
-                      ? "bg-app-accent/15 text-app-accent border-[var(--app-accent)] border-opacity-20"
-                      : "border-transparent bg-transparent hover:bg-app-surface-hover/50"
-                  }
-                  onClick={() => setGrid(true)}
-                >
-                  <LayoutGrid size={14} />
-                </Button>
-                <Button
-                  variant="toolbar"
-                  size="sm"
-                  data-active={!grid}
-                  className={
-                    !grid
-                      ? "bg-app-accent/15 text-app-accent border-[var(--app-accent)] border-opacity-20"
-                      : "border-transparent bg-transparent hover:bg-app-surface-hover/50"
-                  }
-                  onClick={() => setGrid(false)}
-                >
-                  <List size={14} />
-                </Button>
-              </div>
-            )}
-          </div>
         </div>
 
         {(view === "library" || view === "library-books") && !libraryReady ? <Badge variant="muted">{t("topbar.loading")}</Badge> : null}

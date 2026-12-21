@@ -1,13 +1,12 @@
 import { Suspense, lazy } from "react";
-import { AuthorsView } from "../AuthorsView";
-import { CategoriesView } from "../CategoriesView";
 import { InboxView } from "../InboxView";
-import { SeriesView } from "../SeriesView";
 import { TagsView } from "../TagsView";
 import type { AppRoutesProps } from "./types";
 
-const LibraryView = lazy(() =>
-  import("../LibraryView").then((module) => ({ default: module.LibraryView }))
+const LibraryRoute = lazy(() =>
+  import("../../features/library/LibraryRoute").then((module) => ({
+    default: module.LibraryRoute,
+  })),
 );
 const ChangesView = lazy(() =>
   import("../../features/changes/ChangesView").then((module) => ({ default: module.ChangesView }))
@@ -63,81 +62,12 @@ export function AppRouteViews({
       }
     >
       <>
-        {(view === "library" || view === "library-books") && !library.libraryReady ? (
-          <div className="flex flex-col items-center justify-center gap-4 py-16">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--app-accent)] border-t-transparent" />
-            <div className="text-sm text-[var(--app-ink-muted)]">Loading library...</div>
-          </div>
-        ) : null}
-
-        {(view === "library" || view === "library-books") && library.libraryReady ? (
-          <LibraryView
-            isDesktop={isDesktop}
-            libraryItemsLength={library.libraryItemsLength}
-            filteredBooks={library.sortedBooks}
-            selectedItemId={library.selectedItemId}
-            selectedBatchItemIds={library.selectedBatchItemIds}
-            setSelectedItemId={library.setSelectedItemId}
-            onToggleBatchSelect={library.onToggleBatchSelect}
-            onSetBatchSelection={library.onSetBatchSelection}
-            onClearBatchSelection={library.onClearBatchSelection}
-            onApplyBatchMetadata={library.onApplyBatchMetadata}
-            onRemoveSelectedBooks={library.onRemoveSelectedBooks}
-            libraryFilter={library.libraryFilter}
-            setLibraryFilter={library.setLibraryFilter}
-            librarySort={library.librarySort}
-            setLibrarySort={library.setLibrarySort}
-            tags={library.tags}
-            selectedTagIds={library.selectedTagIds}
-            setSelectedTagIds={library.setSelectedTagIds}
-            grid={library.grid}
-            setGrid={library.setGrid}
-            fetchCoverOverride={(itemId) => void library.fetchCoverOverride(itemId)}
-            clearCoverOverride={library.clearCoverOverride}
-            onVisibleItemIdsChange={library.onVisibleItemIdsChange}
-            scrollContainerRef={library.scrollContainerRef}
-            selectedAuthorNames={library.selectedAuthorNames}
-            setSelectedAuthorNames={library.setSelectedAuthorNames}
-            selectedSeries={library.selectedSeries}
-            setSelectedSeries={library.setSelectedSeries}
-            selectedGenres={library.selectedGenres}
-            setSelectedGenres={library.setSelectedGenres}
-            enrichingItems={library.enrichingItems}
-          />
-        ) : null}
-
-      {view === "library-authors" ? (
-        <AuthorsView
-          authors={library.uniqueAuthors}
-          selectedAuthorNames={library.selectedAuthorNames}
-          setSelectedItemId={library.setSelectedItemId}
-          setSelectedAuthorNames={library.setSelectedAuthorNames}
-          setSelectedGenres={library.setSelectedGenres}
+        <LibraryRoute
+          view={view}
           setView={setView}
+          isDesktop={isDesktop}
+          {...library}
         />
-      ) : null}
-
-      {view === "library-series" ? (
-        <SeriesView
-          series={library.uniqueSeries}
-          books={library.allBooks}
-          setSelectedSeries={library.setSelectedSeries}
-          setSelectedGenres={library.setSelectedGenres}
-          setView={setView}
-          onSelectBook={(bookId) => {
-            library.setSelectedItemId(bookId);
-            setView("library-books");
-          }}
-        />
-      ) : null}
-
-      {view === "library-categories" ? (
-        <CategoriesView
-          categories={library.uniqueCategories}
-          setSelectedGenres={library.setSelectedGenres}
-          setView={setView}
-        />
-      ) : null}
 
       {view === "inbox" ? (
         <InboxView items={isDesktop ? inbox.inbox : inbox.sampleInboxItems} />
@@ -259,7 +189,7 @@ export function AppRouteViews({
 
       {view === "edit" ? (
         <BookEditView
-          selectedItemId={library.selectedItemId}
+          selectedItemId={library.feature.selectedItemId}
           libraryItems={library.libraryItems}
           setView={setView}
           previousView={edit.previousView}

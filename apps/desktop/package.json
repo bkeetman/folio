@@ -14,6 +14,7 @@
     "preview": "vite preview",
     "test:platform": "tsc -p tsconfig.test.json && tsx --test src/platform/native.test.ts",
     "test:changes": "tsc -p tsconfig.test.json && tsx --test src/features/changes/*.test.ts",
+    "test:library": "tsc -p tsconfig.test.json && tsx --test src/features/library/*.test.ts",
     "test:operations": "tsc -p tsconfig.test.json && tsx --test src/operations/*.test.ts"
   },
   "dependencies": {

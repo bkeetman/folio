@@ -1,11 +1,14 @@
-import { Grip, List } from "lucide-react";
+import { Grip, List, Search } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { getTagColorClass } from "../../lib/tagColors";
 import { cn } from "../../lib/utils";
 import type { LibraryFilter, LibrarySort, Tag } from "../../types/library";
+import { Input } from "../ui";
 
 type LibraryToolbarProps = {
+    query: string;
+    setQuery: (value: string) => void;
     libraryFilter: LibraryFilter;
     setLibraryFilter: Dispatch<SetStateAction<LibraryFilter>>;
     librarySort: LibrarySort;
@@ -21,6 +24,8 @@ type LibraryToolbarProps = {
 };
 
 export function LibraryToolbar({
+    query,
+    setQuery,
     libraryFilter,
     setLibraryFilter,
     librarySort,
@@ -39,6 +44,18 @@ export function LibraryToolbar({
     return (
         <div className="sticky top-0 z-10 flex flex-col gap-2 bg-app-bg/95 py-2 backdrop-blur-sm transition-all border-b border-transparent">
             <div className="flex items-center gap-2 px-1">
+
+                <div className="relative w-48 flex-none">
+                    <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-app-ink-muted" />
+                    <Input
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        placeholder={t("topbar.searchPlaceholder")}
+                        className="h-8 pl-8"
+                    />
+                </div>
+
+                <div className="mx-1 h-4 w-px bg-app-border/10" />
 
                 {/* Layout Toggle */}
                 <div className="flex h-8 items-center rounded-lg border border-[var(--app-border-muted)] bg-app-surface p-1">

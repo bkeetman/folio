@@ -25,6 +25,8 @@ type LibraryViewProps = {
   onClearBatchSelection: () => void;
   onApplyBatchMetadata: (payload: BatchMetadataUpdatePayload) => Promise<void>;
   onRemoveSelectedBooks: (itemIds: string[]) => Promise<boolean>;
+  query: string;
+  setQuery: (value: string) => void;
   libraryFilter: LibraryFilter;
   setLibraryFilter: Dispatch<SetStateAction<LibraryFilter>>;
   librarySort: LibrarySort;
@@ -60,6 +62,8 @@ export function LibraryView({
   onClearBatchSelection,
   onApplyBatchMetadata,
   onRemoveSelectedBooks,
+  query,
+  setQuery,
   libraryFilter,
   setLibraryFilter,
   librarySort,
@@ -153,6 +157,8 @@ export function LibraryView({
 
       {/* Main Toolbar */}
       <LibraryToolbar
+        query={query}
+        setQuery={setQuery}
         libraryFilter={libraryFilter}
         setLibraryFilter={setLibraryFilter}
         librarySort={librarySort}

@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -14,8 +13,8 @@ import { confirm, invoke, isTauri, open } from "./platform/native";
 import { OperationStatusPanel } from "./components/OperationStatusPanel";
 import { SyncConfirmDialog } from "./components/SyncConfirmDialog";
 import { useChangesFeature } from "./features/changes/useChangesFeature";
+import { useLibraryFeature } from "./features/library/useLibraryFeature";
 import { useCoverOverrides } from "./hooks/useCoverOverrides";
-import { useDebouncedValue } from "./hooks/useDebouncedValue";
 import { useEreader } from "./hooks/useEreader";
 import { useLibraryData } from "./hooks/useLibraryData";
 import { useLibraryIssueHandlers } from "./hooks/useLibraryIssueHandlers";
@@ -44,8 +43,6 @@ import type {
   ActivityLogItem,
   EnrichmentCandidate,
   FixFilter,
-  LibraryFilter,
-  LibrarySort,
   MetadataSourceSetting,
   Tag,
   View,
@@ -110,18 +107,6 @@ const DEFAULT_METADATA_SOURCES: MetadataSourceSetting[] = [
   },
 ];
 
-const LIBRARY_SORT_STORAGE_KEY = "folio.librarySort";
-const LIBRARY_SORT_LEGACY_SESSION_KEY = "folio.session.librarySort";
-const LIBRARY_SORT_VALUES: LibrarySort[] = [
-  "default",
-  "title-asc",
-  "title-desc",
-  "author-asc",
-  "year-desc",
-  "year-asc",
-  "recent",
-];
-
 function App() {
   const readInitialInspectorWidth = () => {
     if (typeof window === "undefined") return 320;
@@ -130,32 +115,13 @@ function App() {
     if (!Number.isFinite(parsed)) return 320;
     return Math.min(460, Math.max(260, parsed));
   };
-  const readInitialLibrarySort = () => {
-    if (typeof window === "undefined") return "default" as LibrarySort;
-    const raw =
-      window.localStorage.getItem(LIBRARY_SORT_STORAGE_KEY) ??
-      window.sessionStorage.getItem(LIBRARY_SORT_LEGACY_SESSION_KEY);
-    if (!raw) return "default";
-    return LIBRARY_SORT_VALUES.includes(raw as LibrarySort)
-      ? (raw as LibrarySort)
-      : "default";
-  };
   const [view, setView] = useState<View>("library-books");
   const [isViewTransitionPending, startViewTransition] = useTransition();
   const [pendingView, setPendingView] = useState<View | null>(null);
   const [previousView, setPreviousView] = useState<View>("library-books");
   const [activityLog, setActivityLog] = useState<ActivityLogItem[]>([]); // New State
-  const [grid, setGrid] = useState(true);
-  const [queryInput, setQueryInput] = useState("");
-  const debouncedQuery = useDebouncedValue(queryInput, 180);
-  const query = useDeferredValue(debouncedQuery);
-  const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>("all");
-  const [librarySort, setLibrarySort] = useState<LibrarySort>(readInitialLibrarySort);
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [scanStatus, setScanStatus] = useState<string | null>(null);
   const [fixCandidates, setFixCandidates] = useState<EnrichmentCandidate[]>([]);
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [selectedBatchItemIds, setSelectedBatchItemIds] = useState<Set<string>>(new Set());
   const [editMatchQuery, setEditMatchQuery] = useState("");
   const [editMatchCandidates, setEditMatchCandidates] = useState<EnrichmentCandidate[]>([]);
   const [editDetailsVersion, setEditDetailsVersion] = useState(0);
@@ -187,10 +153,6 @@ function App() {
   const [newTagName, setNewTagName] = useState("");
   const [newTagColor, setNewTagColor] = useState(TAG_COLORS[0].value);
 
-  // Navigation filter states (for linking from Authors/Series views)
-  const [selectedAuthorNames, setSelectedAuthorNames] = useState<string[]>([]);
-  const [selectedSeries, setSelectedSeries] = useState<string[]>([]);
-  const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const operations = useOperationCoordinator();
 
   const setViewWithTransition = useCallback<Dispatch<SetStateAction<View>>>(
@@ -322,6 +284,27 @@ function App() {
     libraryItems,
   });
 
+  const libraryFeature = useLibraryFeature({
+    libraryItems,
+    coverOverrides,
+    isDesktop,
+    sampleBooks,
+    tags,
+  });
+  const {
+    selectedItemId,
+    setSelectedItemId,
+    selectedAuthorNames,
+    setSelectedAuthorNames,
+    setSelectedSeries,
+    setSelectedGenres,
+    allBooks,
+    selectedItem,
+    selectedTags,
+    availableTags,
+    availableLanguages,
+  } = libraryFeature;
+
   const {
     appVersion,
     updateStatus,
@@ -387,17 +370,8 @@ function App() {
   const refreshPendingChanges = changesFeature.refreshPending;
 
   const {
-    uniqueAuthors,
-    uniqueSeries,
-    uniqueCategories,
     fixIssues,
     allFixItems,
-    allBooks,
-    sortedBooks,
-    selectedItem,
-    selectedTags,
-    availableTags,
-    availableLanguages,
     scanEtaLabel,
   } = useLibrarySelectors({
     libraryItems,
@@ -405,57 +379,10 @@ function App() {
     fixFilter,
     inbox,
     titleCleanupIgnoreMap,
-    libraryFilter,
-    selectedTagIds,
-    selectedAuthorNames,
-    selectedSeries,
-    selectedGenres,
-    query,
-    isDesktop,
-    sampleBooks,
-    librarySort,
-    tags,
-    selectedItemId,
     scanProgress,
     scanStartedAt,
     currentTimeMs,
   });
-
-  useEffect(() => {
-    const visibleIds = new Set(sortedBooks.map((item) => item.id));
-    setSelectedBatchItemIds((previous) => {
-      if (previous.size === 0) return previous;
-      const next = new Set(
-        Array.from(previous).filter((itemId) => visibleIds.has(itemId))
-      );
-      return next.size === previous.size ? previous : next;
-    });
-  }, [sortedBooks]);
-
-  useEffect(() => {
-    if (view === "library" || view === "library-books") return;
-    setSelectedBatchItemIds(new Set());
-  }, [view]);
-
-  const handleToggleBatchSelection = useCallback((itemId: string) => {
-    setSelectedBatchItemIds((previous) => {
-      const next = new Set(previous);
-      if (next.has(itemId)) {
-        next.delete(itemId);
-      } else {
-        next.add(itemId);
-      }
-      return next;
-    });
-  }, []);
-
-  const handleSetBatchSelection = useCallback((itemIds: string[]) => {
-    setSelectedBatchItemIds(new Set(itemIds));
-  }, []);
-
-  const handleClearBatchSelection = useCallback(() => {
-    setSelectedBatchItemIds(new Set());
-  }, []);
 
   const refreshTags = useCallback(async () => {
     if (!isTauri()) {
@@ -735,7 +662,6 @@ function App() {
             refreshPendingChanges: true,
           }
         );
-        setSelectedBatchItemIds(new Set());
         setSelectedItemId((previous) =>
           previous && itemIds.includes(previous) ? null : previous
         );
@@ -754,7 +680,7 @@ function App() {
         return false;
       }
     },
-    [runLibraryMutationPipeline]
+    [runLibraryMutationPipeline, setSelectedItemId]
   );
 
   const handleRefreshItemAndChanges = useCallback(async () => {
@@ -849,12 +775,6 @@ function App() {
   }, [inspectorWidth]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    window.localStorage.setItem(LIBRARY_SORT_STORAGE_KEY, librarySort);
-    window.sessionStorage.removeItem(LIBRARY_SORT_LEGACY_SESSION_KEY);
-  }, [librarySort]);
-
-  useEffect(() => {
     if (!inspectorResizing || typeof window === "undefined") return;
 
     const handleMouseMove = (event: MouseEvent) => {
@@ -921,10 +841,6 @@ function App() {
             <TopToolbar
               view={view}
               checkForUpdates={(silent) => void checkForUpdates(silent)}
-              query={queryInput}
-              setQuery={setQueryInput}
-              grid={grid}
-              setGrid={setGrid}
               libraryReady={libraryReady}
               updateStatus={updateStatus}
               updateAvailable={updateAvailable}
@@ -960,41 +876,15 @@ function App() {
               isDesktop={isDesktop}
               library={{
                 libraryReady,
-                libraryItemsLength: libraryItems.length,
-                sortedBooks,
-                allBooks,
-                selectedItemId,
-                selectedBatchItemIds,
-                setSelectedItemId,
-                onToggleBatchSelect: handleToggleBatchSelection,
-                onSetBatchSelection: handleSetBatchSelection,
-                onClearBatchSelection: handleClearBatchSelection,
+                libraryItems,
+                feature: libraryFeature,
                 onApplyBatchMetadata: handleApplyBatchMetadata,
                 onRemoveSelectedBooks: handleBatchRemoveItems,
-                libraryFilter,
-                setLibraryFilter,
-                librarySort,
-                setLibrarySort,
-                tags,
-                selectedTagIds,
-                setSelectedTagIds,
-                grid,
-                setGrid,
                 fetchCoverOverride,
                 clearCoverOverride,
                 onVisibleItemIdsChange: handleVisibleItemIdsChange,
                 scrollContainerRef: mainScrollRef,
-                selectedAuthorNames,
-                setSelectedAuthorNames,
-                selectedSeries,
-                setSelectedSeries,
-                selectedGenres,
-                setSelectedGenres,
                 enrichingItems,
-                uniqueAuthors,
-                uniqueSeries,
-                uniqueCategories,
-                libraryItems,
               }}
               enrich={{
                 onEnrichAll: handleEnrichAll,

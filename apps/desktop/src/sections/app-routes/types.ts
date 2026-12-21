@@ -1,10 +1,8 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import type { ChangesFeatureView } from "../../features/changes/useChangesFeature";
-import type { FilteredBook } from "../../hooks/useLibrarySelectors";
+import type { LibraryRouteProps } from "../../features/library/LibraryRoute";
 import type { ThemeMode } from "../../hooks/useTheme";
 import type {
-  BatchMetadataUpdatePayload,
-  Category,
   DuplicateGroup,
   EnrichmentCandidate,
   EReaderBook,
@@ -13,9 +11,7 @@ import type {
   ImportRequest,
   InboxItem,
   ItemMetadata,
-  LibraryFilter,
   LibraryItem,
-  LibrarySort,
   MetadataSourceSetting,
   MissingFileItem,
   OperationProgress,
@@ -28,44 +24,10 @@ import type {
   View,
 } from "../../types/library";
 
-export type AppRoutesLibraryProps = {
-  libraryReady: boolean;
-  libraryItemsLength: number;
-  sortedBooks: FilteredBook[];
-  allBooks: FilteredBook[];
-  selectedItemId: string | null;
-  selectedBatchItemIds: Set<string>;
-  setSelectedItemId: Dispatch<SetStateAction<string | null>>;
-  onToggleBatchSelect: (id: string) => void;
-  onSetBatchSelection: (ids: string[]) => void;
-  onClearBatchSelection: () => void;
-  onApplyBatchMetadata: (payload: BatchMetadataUpdatePayload) => Promise<void>;
-  onRemoveSelectedBooks: (itemIds: string[]) => Promise<boolean>;
-  libraryFilter: LibraryFilter;
-  setLibraryFilter: Dispatch<SetStateAction<LibraryFilter>>;
-  librarySort: LibrarySort;
-  setLibrarySort: Dispatch<SetStateAction<LibrarySort>>;
-  tags: Tag[];
-  selectedTagIds: string[];
-  setSelectedTagIds: Dispatch<SetStateAction<string[]>>;
-  grid: boolean;
-  setGrid: Dispatch<SetStateAction<boolean>>;
-  fetchCoverOverride: (itemId: string, force?: boolean) => Promise<void>;
-  clearCoverOverride: (itemId: string) => void;
-  onVisibleItemIdsChange: (ids: string[]) => void;
-  scrollContainerRef: RefObject<HTMLElement | null>;
-  selectedAuthorNames: string[];
-  setSelectedAuthorNames: Dispatch<SetStateAction<string[]>>;
-  selectedSeries: string[];
-  setSelectedSeries: Dispatch<SetStateAction<string[]>>;
-  selectedGenres: string[];
-  setSelectedGenres: Dispatch<SetStateAction<string[]>>;
-  enrichingItems: Set<string>;
-  uniqueAuthors: Array<{ name: string; bookCount: number }>;
-  uniqueSeries: Array<{ name: string; bookCount: number }>;
-  uniqueCategories: Category[];
-  libraryItems: LibraryItem[];
-};
+export type AppRoutesLibraryProps = Omit<
+  LibraryRouteProps,
+  "view" | "setView" | "isDesktop"
+>;
 
 export type AppRoutesEnrichProps = {
   onEnrichAll: (itemIds?: string[]) => void | Promise<void>;
