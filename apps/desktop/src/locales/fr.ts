@@ -3,6 +3,13 @@ import { enTranslation } from "./en";
 export const frTranslation = {
   ...enTranslation,
   sleep: {
+    "chooseImage": "Choisir une image",
+    "replaceTitle": "Remplacer l’image existante ?",
+    "replaceHint": "{{name}} existe déjà. Remplacer uniquement cette image par l’aperçu affiché ?",
+    "replace": "Remplacer",
+    "rename": "Choisir un autre nom",
+    "cancel": "Annuler",
+
     "title": "Écrans de veille",
     "caveat": "Expérimental : aucun test matériel. Activez Afficher la lecture en cours sur Kobo ; modèles et micrologiciels varient. Éjectez après export.",
     "design": "Motif",

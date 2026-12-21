@@ -1,5 +1,12 @@
 export const nlTranslation = {
   sleep: {
+    "chooseImage": "Afbeelding kiezen",
+    "replaceTitle": "Bestaande afbeelding vervangen?",
+    "replaceHint": "{{name}} bestaat al. Alleen deze afbeelding vervangen door het getoonde voorbeeld?",
+    "replace": "Vervangen",
+    "rename": "Andere naam kiezen",
+    "cancel": "Annuleren",
+
     "title": "Slaapschermen",
     "caveat": "Experimenteel: niet op hardware getest. Zet Huidige boek tonen aan op je Kobo; modellen en firmware verschillen. Werp veilig uit na export.",
     "design": "Ontwerp",

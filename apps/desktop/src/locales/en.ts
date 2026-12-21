@@ -1,5 +1,12 @@
 export const enTranslation = {
   sleep: {
+    "chooseImage": "Choose image",
+    "replaceTitle": "Replace existing image?",
+    "replaceHint": "{{name}} already exists. Replace only this image with the preview shown?",
+    "replace": "Replace",
+    "rename": "Choose another name",
+    "cancel": "Cancel",
+
     "title": "Sleep screens",
     "caveat": "Experimental: no hardware tested. Enable Show current read on your Kobo; firmware and models differ. Safely eject after export.",
     "design": "Design",

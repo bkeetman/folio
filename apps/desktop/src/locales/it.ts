@@ -3,6 +3,13 @@ import { enTranslation } from "./en";
 export const itTranslation = {
   ...enTranslation,
   sleep: {
+    "chooseImage": "Scegli immagine",
+    "replaceTitle": "Sostituire l’immagine esistente?",
+    "replaceHint": "{{name}} esiste già. Sostituire solo questa immagine con l’anteprima mostrata?",
+    "replace": "Sostituisci",
+    "rename": "Scegli un altro nome",
+    "cancel": "Annulla",
+
     "title": "Schermate di riposo",
     "caveat": "Sperimentale: nessuna prova hardware. Attiva Mostra lettura attuale sul Kobo; modelli e firmware variano. Espelli dopo l’esportazione.",
     "design": "Disegno",

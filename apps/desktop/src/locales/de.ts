@@ -3,6 +3,13 @@ import { enTranslation } from "./en";
 export const deTranslation = {
   ...enTranslation,
   sleep: {
+    "chooseImage": "Bild auswählen",
+    "replaceTitle": "Vorhandenes Bild ersetzen?",
+    "replaceHint": "{{name}} existiert bereits. Nur dieses Bild durch die angezeigte Vorschau ersetzen?",
+    "replace": "Ersetzen",
+    "rename": "Anderen Namen wählen",
+    "cancel": "Abbrechen",
+
     "title": "Ruhebilder",
     "caveat": "Experimentell: nicht an Hardware getestet. Aktiviere Aktuelles Buch anzeigen auf dem Kobo; Modelle und Firmware unterscheiden sich. Nach dem Export sicher auswerfen.",
     "design": "Entwurf",

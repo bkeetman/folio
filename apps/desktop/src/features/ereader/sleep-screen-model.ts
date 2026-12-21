@@ -4,9 +4,11 @@ export function imagePlacement(sw: number, sh: number, tw: number, th: number, m
   return { x: (tw - sw * scale) / 2, y: (th - sh * scale) / 2, width: sw * scale, height: sh * scale };
 }
 
-// Original geometric artwork authored for Folio; no external assets or fonts.
-export const designs = [
-  '<circle cx="300" cy="360" r="180" fill="black"/><circle cx="355" cy="305" r="160" fill="white"/>',
-  '<path d="M0 650L200 250L400 650L500 400L600 650Z" fill="black"/><path d="M0 700H600M0 740H600" stroke="black" stroke-width="8"/>',
-  Array.from({ length: 12 }, (_, i) => `<rect x="${60+i*20}" y="${140+i*20}" width="${480-i*40}" height="${620-i*40}" fill="none" stroke="black" stroke-width="4"/>`).join(""),
-].map(body => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800"><rect width="600" height="800" fill="white"/>${body}</svg>`)}`);
+export { designs } from "./sleep-screen-designs";
+
+export type SleepExportRequest = { folder: string; name: string; bytes: number[]; kobo: boolean };
+export type ConflictChoice = "replace" | "rename" | "cancel";
+export function resolveSleepConflict(request: SleepExportRequest | null, choice: ConflictChoice) {
+  if (choice === "replace" && request) return { kind: "export", request: { ...request, replace: true } } as const;
+  return { kind: choice === "rename" ? "rename" : "cancel" } as const;
+}

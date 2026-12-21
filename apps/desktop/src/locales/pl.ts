@@ -3,6 +3,13 @@ import { enTranslation } from "./en";
 export const plTranslation = {
   ...enTranslation,
   sleep: {
+    "chooseImage": "Wybierz obraz",
+    "replaceTitle": "Zastąpić istniejący obraz?",
+    "replaceHint": "{{name}} już istnieje. Zastąpić tylko ten obraz pokazanym podglądem?",
+    "replace": "Zastąp",
+    "rename": "Wybierz inną nazwę",
+    "cancel": "Anuluj",
+
     "title": "Ekrany uśpienia",
     "caveat": "Eksperymentalne: bez testów sprzętowych. Włącz pokazywanie bieżącej lektury na Kobo; modele i oprogramowanie różnią się. Wysuń bezpiecznie po eksporcie.",
     "design": "Wzór",

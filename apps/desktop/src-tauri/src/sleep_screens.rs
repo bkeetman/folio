@@ -5,7 +5,13 @@ use std::{
     path::Path,
 };
 
-pub fn export(folder: &Path, name: &str, bytes: &[u8], kobo: bool) -> Result<String, String> {
+pub fn export(
+    folder: &Path,
+    name: &str,
+    bytes: &[u8],
+    kobo: bool,
+    replace: bool,
+) -> Result<String, String> {
     if name.is_empty()
         || name.len() > 80
         || !name
@@ -54,21 +60,52 @@ pub fn export(folder: &Path, name: &str, bytes: &[u8], kobo: bool) -> Result<Str
         root
     };
     let path = target.join(format!("{name}.png"));
-    // Exclusive creation rejects both existing files and symlinks, including races.
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AlreadyExists {
-                "conflict"
-            } else {
-                "unavailable"
+    if replace {
+        let regular_target = || {
+            fs::symlink_metadata(&path)
+                .map(|m| m.file_type().is_file())
+                .unwrap_or(false)
+        };
+        if !regular_target() {
+            return Err("unavailable".into());
+        }
+        let staging = target.join(format!(".folio-sleep-{}.tmp", uuid::Uuid::new_v4()));
+        let result = (|| {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&staging)
+                .map_err(|_| "write_failed")?;
+            file.write_all(bytes)
+                .and_then(|_| file.sync_all())
+                .map_err(|_| "write_failed")?;
+            drop(file);
+            if !regular_target() {
+                return Err("unavailable");
             }
-        })?;
-    file.write_all(bytes)
-        .and_then(|_| file.sync_all())
-        .map_err(|_| "write_failed")?;
+            fs::rename(&staging, &path).map_err(|_| "write_failed")
+        })();
+        if staging.exists() {
+            fs::remove_file(&staging).map_err(|_| "write_failed")?;
+        }
+        result?;
+    } else {
+        // Exclusive creation rejects both existing files and symlinks, including races.
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(|e| {
+                if e.kind() == std::io::ErrorKind::AlreadyExists {
+                    "conflict"
+                } else {
+                    "unavailable"
+                }
+            })?;
+        file.write_all(bytes)
+            .and_then(|_| file.sync_all())
+            .map_err(|_| "write_failed")?;
+    }
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -78,71 +115,134 @@ pub async fn export_sleep_screen(
     name: String,
     bytes: Vec<u8>,
     kobo: bool,
+    replace: Option<bool>,
 ) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || export(Path::new(&folder), &name, &bytes, kobo))
-        .await
-        .map_err(|_| "unavailable".to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        export(
+            Path::new(&folder),
+            &name,
+            &bytes,
+            kobo,
+            replace.unwrap_or(false),
+        )
+    })
+    .await
+    .map_err(|_| "unavailable".to_string())?
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    struct Fixture(std::path::PathBuf);
+    impl Fixture {
+        fn new() -> Self {
+            let root = std::env::temp_dir().join(format!("folio-sleep-{}", uuid::Uuid::new_v4()));
+            fs::create_dir_all(root.join(".kobo/screensaver")).unwrap();
+            Self(root)
+        }
+        fn png(value: u8) -> Vec<u8> {
+            let mut out = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::ImageLuma8(image::GrayImage::from_pixel(
+                10,
+                10,
+                image::Luma([value]),
+            ))
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
+            out.into_inner()
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).unwrap();
+        }
+    }
     #[test]
-    fn mock_export_is_non_destructive() {
-        let dir = std::env::temp_dir().join(format!("folio-sleep-{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(&dir).unwrap();
-        let mut missing_png = std::io::Cursor::new(Vec::new());
-        image::DynamicImage::new_luma8(2, 2)
-            .write_to(&mut missing_png, image::ImageFormat::Png)
-            .unwrap();
+    fn export_validation() {
+        let f = Fixture::new();
+        let png = Fixture::png(0);
         assert_eq!(
-            export(&dir, "missing", missing_png.get_ref(), true).unwrap_err(),
-            "unavailable"
-        );
-        fs::create_dir_all(dir.join(".kobo")).unwrap();
-        fs::write(dir.join(".kobo/KoboReader.sqlite"), b"untouched").unwrap();
-        let mut png = std::io::Cursor::new(Vec::new());
-        image::DynamicImage::new_luma8(10, 10)
-            .write_to(&mut png, image::ImageFormat::Png)
-            .unwrap();
-        assert_eq!(
-            export(&dir, "../bad", png.get_ref(), true).unwrap_err(),
+            export(&f.0, "../bad", &png, true, false).unwrap_err(),
             "invalid_name"
         );
         assert_eq!(
-            export(&dir, "bad", b"bad", true).unwrap_err(),
+            export(&f.0, "bad", b"bad", true, false).unwrap_err(),
             "invalid_image"
         );
-        export(&dir, "moon", png.get_ref(), true).unwrap();
+        let missing = f.0.join("missing");
+        fs::create_dir(&missing).unwrap();
         assert_eq!(
-            export(&dir, "moon", png.get_ref(), true).unwrap_err(),
+            export(&missing, "image", &png, true, false).unwrap_err(),
+            "unavailable"
+        );
+    }
+    #[test]
+    fn same_name_without_confirmation_preserves_bytes() {
+        let f = Fixture::new();
+        let original = Fixture::png(0);
+        export(&f.0, "moon", &original, true, false).unwrap();
+        assert_eq!(
+            export(&f.0, "moon", &Fixture::png(255), true, false).unwrap_err(),
             "conflict"
         );
         assert_eq!(
-            fs::read(dir.join(".kobo/screensaver/moon.png")).unwrap(),
-            *png.get_ref()
+            fs::read(f.0.join(".kobo/screensaver/moon.png")).unwrap(),
+            original
+        );
+    }
+    #[test]
+    fn confirmed_replace_changes_only_the_target() {
+        let f = Fixture::new();
+        let replacement = Fixture::png(255);
+        fs::write(f.0.join(".kobo/KoboReader.sqlite"), b"database").unwrap();
+        fs::write(f.0.join(".kobo/screensaver/other.png"), b"other").unwrap();
+        export(&f.0, "moon", &Fixture::png(0), true, false).unwrap();
+        export(&f.0, "moon", &replacement, true, true).unwrap();
+        assert_eq!(
+            fs::read(f.0.join(".kobo/screensaver/moon.png")).unwrap(),
+            replacement
         );
         assert_eq!(
-            fs::read(dir.join(".kobo/KoboReader.sqlite")).unwrap(),
-            b"untouched"
+            fs::read(f.0.join(".kobo/KoboReader.sqlite")).unwrap(),
+            b"database"
         );
-        export(&dir, "manual", png.get_ref(), false).unwrap();
-        #[cfg(unix)]
-        {
-            let alias = dir.join("alias");
-            fs::create_dir(&alias).unwrap();
-            std::os::unix::fs::symlink(dir.join(".kobo"), alias.join(".kobo")).unwrap();
-            assert_eq!(
-                export(&alias, "symlink", png.get_ref(), true).unwrap_err(),
-                "unavailable"
-            );
-            std::os::unix::fs::symlink(dir.join("manual.png"), dir.join("linked.png")).unwrap();
-            assert_eq!(
-                export(&dir, "linked", png.get_ref(), false).unwrap_err(),
-                "conflict"
-            );
+        assert_eq!(
+            fs::read(f.0.join(".kobo/screensaver/other.png")).unwrap(),
+            b"other"
+        );
+        assert_eq!(
+            fs::read_dir(f.0.join(".kobo/screensaver")).unwrap().count(),
+            2
+        );
+    }
+    #[test]
+    fn manual_export() {
+        let f = Fixture::new();
+        let png = Fixture::png(0);
+        export(&f.0, "manual", &png, false, false).unwrap();
+        assert_eq!(fs::read(f.0.join("manual.png")).unwrap(), png);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn symlinks_and_non_regular_targets_are_refused() {
+        use std::os::unix::fs::symlink;
+        let f = Fixture::new();
+        let png = Fixture::png(0);
+        let alias = f.0.join("alias");
+        fs::create_dir(&alias).unwrap();
+        symlink(f.0.join(".kobo"), alias.join(".kobo")).unwrap();
+        symlink(f.0.join(".kobo"), alias.join("outside.png")).unwrap();
+        fs::create_dir(alias.join("directory.png")).unwrap();
+        for replace in [false, true] {
+            assert!(export(&alias, "moon", &png, true, replace).is_err());
+            assert!(export(&alias, "outside", &png, false, replace).is_err());
+            assert!(export(&alias, "directory", &png, false, replace).is_err());
         }
-        fs::remove_dir_all(dir).unwrap();
+        fs::remove_dir(f.0.join(".kobo/screensaver")).unwrap();
+        symlink(&alias, f.0.join(".kobo/screensaver")).unwrap();
+        for replace in [false, true] {
+            assert!(export(&f.0, "moon", &png, true, replace).is_err());
+        }
     }
 }
 

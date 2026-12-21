@@ -183,3 +183,5 @@ Domain documentation uses a single-context layout. See `docs/agents/domain.md`.
 - Batch-edit panel regression tests: `pnpm -C apps/desktop exec tsx --test src/features/library/batch-edit.test.ts`.
 - Sleep-screen placement tests (included in `pnpm test:ereader`): `pnpm -C apps/desktop exec tsx --test src/features/ereader/sleep-screen-model.test.ts`.
 - Mock sleep-screen export tests: `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml sleep_screens::tests`.
+
+- Original sleep gallery generator/raster tests (included in `pnpm test:ereader`): `pnpm -C apps/desktop exec tsx --test src/features/ereader/sleep-screen-designs.test.ts`.
