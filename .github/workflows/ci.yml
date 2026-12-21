@@ -1,0 +1,88 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The Tauri crate links against GTK/WebKitGTK even for `cargo test`,
+      # and reqwest's default TLS backend needs OpenSSL headers.
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            pkg-config \
+            libssl-dev \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libjavascriptcoregtk-4.1-dev \
+            libsoup-3.0-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      # Version comes from the root package.json `packageManager` field.
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+
+      # pnpm-workspace.yaml allows better-sqlite3 to run its install script,
+      # which fetches or builds the native binding for Node 22.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # `pnpm check` runs lint, the desktop build, test:platform, the core
+      # build and tests, and `cargo test` for apps/desktop/src-tauri. The
+      # Rust tests run only here, after the frontend build has produced
+      # apps/desktop/dist, which tauri-build requires as frontendDist.
+      - name: Check (lint, build, core tests, cargo test)
+        run: pnpm check
+
+      # test:platform is already part of `pnpm check`.
+      - name: Library tests
+        run: pnpm test:library
+
+      - name: Locale tests
+        run: pnpm test:i18n
+
+      - name: Changes tests
+        run: pnpm test:changes
+
+      - name: Operations tests
+        run: pnpm test:operations
+
+      - name: eReader tests
+        run: pnpm test:ereader
+
+      - name: Cover tests
+        run: pnpm test:covers
