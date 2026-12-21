@@ -15,6 +15,7 @@
     "test:platform": "pnpm --filter desktop test:platform",
     "test:i18n": "pnpm --filter desktop test:i18n",
     "test:changes": "pnpm --filter desktop test:changes",
+    "test:ereader": "pnpm --filter desktop test:ereader",
     "test:operations": "pnpm --filter desktop test:operations",
     "bench:library": "pnpm --filter desktop bench:library"
   },

@@ -49,6 +49,7 @@
 - Folio desktop metadata proposal tests: `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml folio_metadata_changes::tests`.
 - Platform adapter tests: `pnpm -C apps/desktop test:platform`.
 - Changes model tests: `pnpm -C apps/desktop test:changes`.
+- eReader route model/controller tests: `pnpm test:ereader` (or `pnpm -C apps/desktop exec tsx --test src/features/ereader/<name>.test.ts`, e.g. `ereader-model`, `ereader-controller`).
 - Background operation model tests: `pnpm -C apps/desktop test:operations`.
 - Library route model tests: `pnpm -C apps/desktop test:library`.
 - Locale tests (every locale resolves every en key, placeholders match, Library workspace strings translated, plural forms present): `pnpm test:i18n` (or `pnpm -C apps/desktop exec tsx --test src/locales/locales.test.ts`). de/es/fr/it/pl/pt spread `enTranslation` and override a translated subset; nl is a full translation; `fallbackLng` is `en`.
