@@ -79,7 +79,9 @@ export function SavedViewsMenu({
   };
 
   return (
-    <div ref={rootRef} className="relative flex-none">
+    // Not `relative`: the popover anchors to the toolbar row (LibraryToolbar), so
+    // it aligns with the row's right edge and never exceeds the row's width.
+    <div ref={rootRef} className="flex-none">
       <button
         ref={triggerRef}
         type="button"
@@ -102,7 +104,7 @@ export function SavedViewsMenu({
         <div
           role="dialog"
           aria-label={t("library.savedViews")}
-          className="absolute right-0 top-9 z-20 w-72 rounded-lg border border-[var(--app-border-muted)] bg-app-surface p-2 shadow-lg"
+          className="absolute right-1 top-full z-20 mt-1 w-72 max-w-[calc(100%-0.5rem)] rounded-lg border border-[var(--app-border-muted)] bg-app-surface p-2 shadow-lg"
         >
           {issue === "corrupt" || issue === "unsupported-version" ? (
             <p className="mb-2 rounded bg-app-accent/5 px-2 py-1.5 text-[11px] text-app-ink-muted">
