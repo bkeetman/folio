@@ -5,6 +5,7 @@
     "types": ["node", "vite/client"]
   },
   "include": [
+    "scripts/bench-library.ts",
     "src/features/changes/changes-model.ts",
     "src/features/changes/changes-model.test.ts",
     "src/features/changes/changes-controller.ts",
