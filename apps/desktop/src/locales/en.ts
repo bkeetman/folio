@@ -463,6 +463,8 @@ export const enTranslation = {
         batchApplyToSelected: "Apply to selected",
         batchApplying: "Applying...",
         allFormats: "All Formats",
+        formatFilterLabel: "Format",
+        statusFilterLabel: "Metadata status",
         allStatus: "All Status",
         selected: "selected",
         clear: "Clear",

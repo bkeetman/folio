@@ -3,14 +3,20 @@ import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { getTagColorClass } from "../../lib/tagColors";
 import { cn } from "../../lib/utils";
-import type { LibraryFilter, LibrarySort, Tag } from "../../types/library";
+import type { LibraryFormatFilter, LibrarySort, LibraryStatusFilter, Tag } from "../../types/library";
+import {
+    readLibraryFormatFilter,
+    readLibraryStatusFilter,
+} from "../../features/library/library-model";
 import { Input } from "../ui";
 
 type LibraryToolbarProps = {
     query: string;
     setQuery: (value: string) => void;
-    libraryFilter: LibraryFilter;
-    setLibraryFilter: Dispatch<SetStateAction<LibraryFilter>>;
+    libraryFormat: LibraryFormatFilter;
+    setLibraryFormat: Dispatch<SetStateAction<LibraryFormatFilter>>;
+    libraryStatus: LibraryStatusFilter;
+    setLibraryStatus: Dispatch<SetStateAction<LibraryStatusFilter>>;
     librarySort: LibrarySort;
     setLibrarySort: Dispatch<SetStateAction<LibrarySort>>;
     tags: Tag[];
@@ -26,8 +32,10 @@ type LibraryToolbarProps = {
 export function LibraryToolbar({
     query,
     setQuery,
-    libraryFilter,
-    setLibraryFilter,
+    libraryFormat,
+    setLibraryFormat,
+    libraryStatus,
+    setLibraryStatus,
     librarySort,
     setLibrarySort,
     tags,
@@ -90,9 +98,13 @@ export function LibraryToolbar({
                 {/* Format Filter Group */}
                 <div className="flex h-8 items-center rounded-lg border border-[var(--app-border-muted)] bg-app-surface p-1">
                     <select
-                        value={["all", "epub", "pdf", "mobi"].includes(libraryFilter) ? libraryFilter : "all"}
-                        onChange={(e) => setLibraryFilter(e.target.value as LibraryFilter)}
-                        className="h-full bg-transparent text-[11px] font-medium text-app-ink focus:outline-none cursor-pointer px-1"
+                        aria-label={t("library.formatFilterLabel")}
+                        value={libraryFormat}
+                        onChange={(e) => setLibraryFormat(readLibraryFormatFilter(e.target.value))}
+                        className={cn(
+                            "h-full bg-transparent text-[11px] font-medium focus:outline-none cursor-pointer px-1",
+                            libraryFormat !== "all" ? "text-app-accent-strong" : "text-app-ink"
+                        )}
                     >
                         <option value="all">{t("library.allFormats")}</option>
                         <option value="epub">{t("library.epub")}</option>
@@ -104,22 +116,15 @@ export function LibraryToolbar({
                 {/* Status Filter Group */}
                 <div className="flex h-8 items-center rounded-lg border border-[var(--app-border-muted)] bg-app-surface p-1">
                     <select
-                        value={["needs-metadata", "tagged", "categorized"].includes(libraryFilter) ? libraryFilter : "all"} // This logic is imperfect combined with above, but works for the discrete modes
-                        onChange={(e) => {
-                            if (e.target.value === "status-all") {
-                                if (["needs-metadata", "tagged", "categorized"].includes(libraryFilter)) {
-                                    setLibraryFilter("all");
-                                }
-                            } else {
-                                setLibraryFilter(e.target.value as LibraryFilter)
-                            }
-                        }}
+                        aria-label={t("library.statusFilterLabel")}
+                        value={libraryStatus}
+                        onChange={(e) => setLibraryStatus(readLibraryStatusFilter(e.target.value))}
                         className={cn(
                             "h-full bg-transparent text-[11px] font-medium focus:outline-none cursor-pointer px-1",
-                            ["needs-metadata", "tagged", "categorized"].includes(libraryFilter) ? "text-app-accent-strong" : "text-app-ink"
+                            libraryStatus !== "all" ? "text-app-accent-strong" : "text-app-ink"
                         )}
                     >
-                        <option value="status-all">{t("library.allStatus")}</option>
+                        <option value="all">{t("library.allStatus")}</option>
                         <option value="needs-metadata">{t("library.missingMetadata")}</option>
                         <option value="tagged">{t("library.tagged")}</option>
                         <option value="categorized">{t("library.categorized")}</option>

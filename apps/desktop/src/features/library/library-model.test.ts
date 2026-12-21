@@ -3,6 +3,7 @@ import test from "node:test";
 import type { BookDisplay } from "../../types/library";
 import {
   filterLibraryBooks,
+  type LibraryFilterCriteria,
   pruneLibrarySelection,
   readLibrarySort,
   sortLibraryBooks,
@@ -43,10 +44,28 @@ const books: BookDisplay[] = [
   },
 ];
 
+function criteria(overrides: Partial<LibraryFilterCriteria> = {}): LibraryFilterCriteria {
+  return {
+    format: "all",
+    status: "all",
+    query: "",
+    selectedTagIds: [],
+    selectedAuthorNames: [],
+    selectedSeries: [],
+    selectedGenres: [],
+    ...overrides,
+  };
+}
+
+function ids(result: BookDisplay[]) {
+  return result.map((book) => book.id);
+}
+
 test("filters the catalog across route-owned criteria", () => {
   assert.deepEqual(
     filterLibraryBooks(books, {
-      filter: "epub",
+      format: "epub",
+      status: "all",
       query: "fantasy",
       selectedTagIds: ["owned"],
       selectedAuthorNames: ["Alice"],
@@ -74,4 +93,31 @@ test("accepts known persisted sorts and rejects unknown values", () => {
   assert.equal(readLibrarySort("title-desc"), "title-desc");
   assert.equal(readLibrarySort("unexpected"), "default");
   assert.equal(readLibrarySort(null), "default");
+});
+
+test("format and status are independent criteria that must both match", () => {
+  const epubNeedingMetadata: BookDisplay = {
+    ...books[0],
+    id: "3",
+    status: "Needs Metadata",
+  };
+  const fixture = [...books, epubNeedingMetadata];
+
+  assert.deepEqual(ids(filterLibraryBooks(fixture, criteria({ format: "epub" }))), ["1", "3"]);
+  assert.deepEqual(
+    ids(filterLibraryBooks(fixture, criteria({ status: "needs-metadata" }))),
+    ["2", "3"],
+  );
+  assert.deepEqual(
+    ids(filterLibraryBooks(fixture, criteria({ format: "epub", status: "needs-metadata" }))),
+    ["3"],
+  );
+  assert.deepEqual(
+    ids(filterLibraryBooks(fixture, criteria({ format: "pdf", status: "tagged" }))),
+    [],
+  );
+  assert.deepEqual(
+    ids(filterLibraryBooks(fixture, criteria({ format: "epub", status: "categorized" }))),
+    ["1", "3"],
+  );
 });

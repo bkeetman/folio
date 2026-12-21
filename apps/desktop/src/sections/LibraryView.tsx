@@ -8,7 +8,8 @@ import { LibraryToolbar } from "../components/library/LibraryToolbar";
 import type {
   BatchMetadataUpdatePayload,
   BookDisplay,
-  LibraryFilter,
+  LibraryFormatFilter,
+  LibraryStatusFilter,
   LibrarySort,
   Tag,
 } from "../types/library";
@@ -27,8 +28,10 @@ type LibraryViewProps = {
   onRemoveSelectedBooks: (itemIds: string[]) => Promise<boolean>;
   query: string;
   setQuery: (value: string) => void;
-  libraryFilter: LibraryFilter;
-  setLibraryFilter: Dispatch<SetStateAction<LibraryFilter>>;
+  libraryFormat: LibraryFormatFilter;
+  setLibraryFormat: Dispatch<SetStateAction<LibraryFormatFilter>>;
+  libraryStatus: LibraryStatusFilter;
+  setLibraryStatus: Dispatch<SetStateAction<LibraryStatusFilter>>;
   librarySort: LibrarySort;
   setLibrarySort: Dispatch<SetStateAction<LibrarySort>>;
   tags: Tag[];
@@ -64,8 +67,10 @@ export function LibraryView({
   onRemoveSelectedBooks,
   query,
   setQuery,
-  libraryFilter,
-  setLibraryFilter,
+  libraryFormat,
+  setLibraryFormat,
+  libraryStatus,
+  setLibraryStatus,
   librarySort,
   setLibrarySort,
   tags,
@@ -159,8 +164,10 @@ export function LibraryView({
       <LibraryToolbar
         query={query}
         setQuery={setQuery}
-        libraryFilter={libraryFilter}
-        setLibraryFilter={setLibraryFilter}
+        libraryFormat={libraryFormat}
+        setLibraryFormat={setLibraryFormat}
+        libraryStatus={libraryStatus}
+        setLibraryStatus={setLibraryStatus}
         librarySort={librarySort}
         setLibrarySort={setLibrarySort}
         tags={tags}

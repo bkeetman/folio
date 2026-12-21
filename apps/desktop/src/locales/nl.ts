@@ -463,6 +463,8 @@ export const nlTranslation = {
         batchApplyToSelected: "Toepassen op selectie",
         batchApplying: "Toepassen...",
         allFormats: "Alle formaten",
+        formatFilterLabel: "Formaat",
+        statusFilterLabel: "Metadatastatus",
         allStatus: "Alle statussen",
         selected: "geselecteerd",
         clear: "Leegmaken",

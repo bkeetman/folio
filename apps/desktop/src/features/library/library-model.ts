@@ -1,4 +1,9 @@
-import type { BookDisplay, LibraryFilter, LibrarySort } from "../../types/library";
+import type {
+  BookDisplay,
+  LibraryFormatFilter,
+  LibrarySort,
+  LibraryStatusFilter,
+} from "../../types/library";
 
 export const LIBRARY_SORT_STORAGE_KEY = "folio.librarySort";
 export const LIBRARY_SORT_LEGACY_SESSION_KEY = "folio.session.librarySort";
@@ -13,8 +18,17 @@ const LIBRARY_SORT_VALUES: LibrarySort[] = [
   "recent",
 ];
 
+export const LIBRARY_FORMAT_FILTERS: LibraryFormatFilter[] = ["all", "epub", "pdf", "mobi"];
+export const LIBRARY_STATUS_FILTERS: LibraryStatusFilter[] = [
+  "all",
+  "needs-metadata",
+  "tagged",
+  "categorized",
+];
+
 export type LibraryFilterCriteria = {
-  filter: LibraryFilter;
+  format: LibraryFormatFilter;
+  status: LibraryStatusFilter;
   query: string;
   selectedTagIds: string[];
   selectedAuthorNames: string[];
@@ -32,6 +46,36 @@ export function readLibrarySort(raw: string | null): LibrarySort {
     : "default";
 }
 
+export function readLibraryFormatFilter(raw: unknown): LibraryFormatFilter {
+  return LIBRARY_FORMAT_FILTERS.includes(raw as LibraryFormatFilter)
+    ? (raw as LibraryFormatFilter)
+    : "all";
+}
+
+export function readLibraryStatusFilter(raw: unknown): LibraryStatusFilter {
+  return LIBRARY_STATUS_FILTERS.includes(raw as LibraryStatusFilter)
+    ? (raw as LibraryStatusFilter)
+    : "all";
+}
+
+function matchesFormat(book: BookDisplay, format: LibraryFormatFilter) {
+  if (format === "all") return true;
+  return String(book.format).replace(".", "").toLocaleLowerCase().includes(format);
+}
+
+function matchesStatus(book: BookDisplay, status: LibraryStatusFilter) {
+  switch (status) {
+    case "needs-metadata":
+      return book.status !== "Complete";
+    case "tagged":
+      return (book.tags ?? []).length > 0;
+    case "categorized":
+      return (book.genres ?? []).length > 0;
+    default:
+      return true;
+  }
+}
+
 export function filterLibraryBooks(
   books: BookDisplay[],
   criteria: LibraryFilterCriteria,
@@ -40,27 +84,8 @@ export function filterLibraryBooks(
   const selectedSeries = new Set(criteria.selectedSeries.map(normalize).filter(Boolean));
 
   return books.filter((book) => {
-    const normalizedFormat = String(book.format).replace(".", "").toLocaleLowerCase();
-    const matchesPrimaryFilter = (() => {
-      switch (criteria.filter) {
-        case "epub":
-          return normalizedFormat.includes("epub");
-        case "pdf":
-          return normalizedFormat.includes("pdf");
-        case "mobi":
-          return normalizedFormat.includes("mobi");
-        case "needs-metadata":
-          return book.status !== "Complete";
-        case "tagged":
-          return (book.tags ?? []).length > 0;
-        case "categorized":
-          return (book.genres ?? []).length > 0;
-        default:
-          return true;
-      }
-    })();
-
-    if (!matchesPrimaryFilter) return false;
+    if (!matchesFormat(book, criteria.format)) return false;
+    if (!matchesStatus(book, criteria.status)) return false;
     if (
       criteria.selectedTagIds.length > 0 &&
       !criteria.selectedTagIds.every((tagId) =>

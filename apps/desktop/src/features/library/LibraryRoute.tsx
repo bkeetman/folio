@@ -154,8 +154,10 @@ function LibraryBooksRoute({
       }}
       query={route.queryInput}
       setQuery={route.setQueryInput}
-      libraryFilter={route.libraryFilter}
-      setLibraryFilter={route.setLibraryFilter}
+      libraryFormat={route.libraryFormat}
+      setLibraryFormat={route.setLibraryFormat}
+      libraryStatus={route.libraryStatus}
+      setLibraryStatus={route.setLibraryStatus}
       librarySort={route.librarySort}
       setLibrarySort={route.setLibrarySort}
       tags={feature.tags}

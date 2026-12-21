@@ -10,8 +10,9 @@ import {
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import type {
   BookDisplay,
-  LibraryFilter,
+  LibraryFormatFilter,
   LibrarySort,
+  LibraryStatusFilter,
 } from "../../types/library";
 import {
   filterLibraryBooks,
@@ -46,7 +47,8 @@ export function useLibraryRouteState({
   const [queryInput, setQueryInputState] = useState("");
   const query = useDeferredValue(useDebouncedValue(queryInput, 180));
   const [grid, setGrid] = useState(true);
-  const [libraryFilter, setLibraryFilterState] = useState<LibraryFilter>("all");
+  const [libraryFormat, setLibraryFormatState] = useState<LibraryFormatFilter>("all");
+  const [libraryStatus, setLibraryStatusState] = useState<LibraryStatusFilter>("all");
   const [librarySort, setLibrarySort] = useState<LibrarySort>(readInitialLibrarySort);
   const [selectedTagIds, setSelectedTagIdsState] = useState<string[]>([]);
   const [selectedBatchItemIds, setSelectedBatchItemIds] = useState<Set<string>>(new Set());
@@ -60,7 +62,8 @@ export function useLibraryRouteState({
   const filteredBooks = useMemo(
     () =>
       filterLibraryBooks(allBooks, {
-        filter: libraryFilter,
+        format: libraryFormat,
+        status: libraryStatus,
         query,
         selectedTagIds,
         selectedAuthorNames,
@@ -69,7 +72,8 @@ export function useLibraryRouteState({
       }),
     [
       allBooks,
-      libraryFilter,
+      libraryFormat,
+      libraryStatus,
       query,
       selectedAuthorNames,
       selectedGenres,
@@ -87,10 +91,20 @@ export function useLibraryRouteState({
     setQueryInputState(value);
     setSelectedBatchItemIds(new Set());
   }, []);
-  const setLibraryFilter = useCallback<Dispatch<SetStateAction<LibraryFilter>>>((value) => {
-    setLibraryFilterState(value);
-    setSelectedBatchItemIds(new Set());
-  }, []);
+  const setLibraryFormat = useCallback<Dispatch<SetStateAction<LibraryFormatFilter>>>(
+    (value) => {
+      setLibraryFormatState(value);
+      setSelectedBatchItemIds(new Set());
+    },
+    [],
+  );
+  const setLibraryStatus = useCallback<Dispatch<SetStateAction<LibraryStatusFilter>>>(
+    (value) => {
+      setLibraryStatusState(value);
+      setSelectedBatchItemIds(new Set());
+    },
+    [],
+  );
   const setSelectedTagIds = useCallback<Dispatch<SetStateAction<string[]>>>((value) => {
     setSelectedTagIdsState(value);
     setSelectedBatchItemIds(new Set());
@@ -112,8 +126,10 @@ export function useLibraryRouteState({
     setQueryInput,
     grid,
     setGrid,
-    libraryFilter,
-    setLibraryFilter,
+    libraryFormat,
+    setLibraryFormat,
+    libraryStatus,
+    setLibraryStatus,
     librarySort,
     setLibrarySort,
     selectedTagIds,

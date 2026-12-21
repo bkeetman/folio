@@ -24,6 +24,12 @@ export type LibraryFilter =
   | "tagged"
   | "categorized";
 
+/** File-format criterion of the Library workspace. */
+export type LibraryFormatFilter = "all" | "epub" | "pdf" | "mobi";
+
+/** Metadata-status criterion of the Library workspace, independent of format. */
+export type LibraryStatusFilter = "all" | "needs-metadata" | "tagged" | "categorized";
+
 export type LibrarySort =
   | "default"
   | "title-asc"
