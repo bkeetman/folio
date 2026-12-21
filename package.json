@@ -9,7 +9,11 @@
     "lint": "pnpm -C apps/desktop lint",
     "folio": "pnpm -C packages/core folio",
     "folio:mcp": "pnpm -C packages/core mcp",
-    "check": "pnpm lint && pnpm build && pnpm -C apps/desktop test:platform && pnpm -C packages/core build && pnpm -C packages/core test:folio && pnpm -C packages/core exec tsx --test src/enrichment/providers/apple-books.test.ts && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml"
+    "check": "pnpm lint && pnpm build && pnpm -C apps/desktop test:platform && pnpm -C packages/core build && pnpm -C packages/core test:folio && pnpm -C packages/core exec tsx --test src/enrichment/providers/apple-books.test.ts && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
+    "test:library": "pnpm --filter desktop test:library",
+    "test:platform": "pnpm --filter desktop test:platform",
+    "test:changes": "pnpm --filter desktop test:changes",
+    "test:operations": "pnpm --filter desktop test:operations"
   },
   "packageManager": "pnpm@10.28.2"
 }
