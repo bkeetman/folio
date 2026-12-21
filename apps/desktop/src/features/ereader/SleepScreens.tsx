@@ -1,21 +1,44 @@
 import { Upload, Check } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke, listen, open } from "../../platform/native";
 import { screenSizes } from "./sleep-screen-designs";
 import { Input } from "../../components/ui/Input";
 import { Button } from "../../components/ui/Button";
 import type { EReaderDevice } from "../../types/library";
-import { designs, imagePlacement, resolveSleepConflict, type ConflictChoice, type SleepExportRequest } from "./sleep-screen-model";
+import {
+  checkSleepImport, designs, imagePlacement, isSleepPreviewReady, MAX_IMPORT_BYTES, resolveSleepConflict, sleepDestinationPreview,
+  sleepExportHeaders, sleepPreviewReducer, type ConflictChoice, type SleepExportRequest,
+} from "./sleep-screen-model";
+
+function toDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("invalid_image"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** Header-checks the bytes, then encodes them for the preview; throws `invalid_image`/`too_large`. */
+async function importBytes(bytes: Uint8Array<ArrayBuffer>) {
+  const check = checkSleepImport(bytes);
+  if (!check.ok) throw new Error(check.error);
+  return toDataUrl(new Blob([bytes], { type: check.type }));
+}
+
+function importErrorKey(error: unknown) {
+  return `sleep.${(error instanceof Error ? error.message : error) === "too_large" ? "too_large" : "invalid_image"}`;
+}
 
 export function SleepScreens({ device }: { device: EReaderDevice | null }) {
   const { t } = useTranslation();
-  const [source, setSource] = useState(designs[0]);
+  const [preview, dispatch] = useReducer(sleepPreviewReducer, { source: designs[0], importing: 0, rendered: null });
+  const source = preview.source;
   const [mode, setMode] = useState<"fit" | "crop">("fit");
   const [size, setSize] = useState("1072x1448");
   const [name, setName] = useState("folio-sleep");
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
   const [message, setMessage] = useState("");
   const [conflict, setConflict] = useState<SleepExportRequest | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -45,7 +68,7 @@ export function SleepScreens({ device }: { device: EReaderDevice | null }) {
         const grey = Math.round((pixels.data[i] * .299 + pixels.data[i + 1] * .587 + pixels.data[i + 2] * .114) / 17) * 17;
         pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = grey;
       }
-      ctx.putImageData(pixels, 0, 0); setReady(true);
+      ctx.putImageData(pixels, 0, 0); dispatch({ type: "rendered", source, mode, size });
     };
     image.onerror = () => { if (!cancelled) setMessage(t("sleep.invalid_image")); };
     image.src = source;
@@ -55,30 +78,35 @@ export function SleepScreens({ device }: { device: EReaderDevice | null }) {
     let disposed = false;
     const subscription = listen<{ paths: string[] }>("tauri://drag-drop", async event => {
       if (!panel.current?.open || busy || conflict || !event.payload.paths[0]) return;
-      setReady(false);
+      dispatch({ type: "importStarted" });
       try {
-        const bytes = await invoke<number[]>("read_sleep_image", { path: event.payload.paths[0] });
-        if (disposed) return;
-        const reader = new FileReader();
-        reader.onload = () => { if (!disposed) setSource(String(reader.result)); };
-        reader.readAsDataURL(new Blob([new Uint8Array(bytes)], { type: bytes[0] === 137 ? "image/png" : "image/jpeg" }));
-      } catch { if (!disposed) setMessage(t("sleep.invalid_image")); }
+        const buffer = await invoke<ArrayBuffer>("read_sleep_image", { path: event.payload.paths[0] });
+        const dataUrl = await importBytes(new Uint8Array(buffer));
+        if (!disposed) setMessage("");
+        dispatch({ type: "importSucceeded", source: dataUrl });
+      } catch (error) {
+        dispatch({ type: "importFailed" });
+        if (!disposed) setMessage(t(importErrorKey(error)));
+      }
     }).catch(() => () => undefined);
     return () => { disposed = true; void subscription.then(unlisten => unlisten()).catch(() => undefined); };
   }, [busy, conflict, t]);
-  function importImage(file?: File) {
+  async function importImage(file?: File) {
     if (!file) return;
-    if (!["image/png", "image/jpeg"].includes(file.type) || file.size > 32 * 1024 * 1024) { setMessage(t("sleep.invalid_image")); return; }
-    setReady(false); setMessage("");
-    const reader = new FileReader();
-    reader.onload = () => { if (source === String(reader.result)) setReady(true); else setSource(String(reader.result)); };
-    reader.onerror = () => setMessage(t("sleep.invalid_image"));
-    reader.readAsDataURL(file);
+    if (!["image/png", "image/jpeg"].includes(file.type) || file.size > MAX_IMPORT_BYTES) { setMessage(t("sleep.invalid_image")); return; }
+    setMessage("");
+    dispatch({ type: "importStarted" });
+    try {
+      dispatch({ type: "importSucceeded", source: await importBytes(new Uint8Array(await file.arrayBuffer())) });
+    } catch (error) {
+      dispatch({ type: "importFailed" });
+      setMessage(t(importErrorKey(error)));
+    }
   }
   async function writeImage(request: SleepExportRequest, replace = false) {
     setBusy(true); setMessage("");
     try {
-      const path = await invoke<string>("export_sleep_screen", { ...request, replace });
+      const path = await invoke<string>("export_sleep_screen", request.bytes, { headers: sleepExportHeaders(request, replace) });
       setMessage(t("sleep.saved", { path }));
     } catch (error) {
       const key = String(error instanceof Error ? error.message : error);
@@ -93,7 +121,7 @@ export function SleepScreens({ device }: { device: EReaderDevice | null }) {
       if (typeof folder !== "string" || !canvas.current) return;
       const blob = await new Promise<Blob | null>(resolve => canvas.current!.toBlob(resolve, "image/png"));
       if (!blob) throw new Error("invalid_image");
-      await writeImage({ folder, name, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())), kobo });
+      await writeImage({ folder, name, bytes: new Uint8Array(await blob.arrayBuffer()), kobo });
     } catch { setMessage(t("sleep.unavailable")); }
     finally { setBusy(false); }
   }
@@ -104,6 +132,7 @@ export function SleepScreens({ device }: { device: EReaderDevice | null }) {
     if (decision.kind === "export") void writeImage(decision.request, decision.request.replace);
     if (decision.kind === "rename") requestAnimationFrame(() => { nameInput.current?.focus(); nameInput.current?.select(); });
   }
+  const ready = isSleepPreviewReady(preview, mode, size);
   const controlClass = "h-9 w-full rounded-md border border-[var(--app-border-soft)] bg-[var(--app-surface)] px-3 text-sm text-[var(--app-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent)]";
   return <details ref={panel} className="mx-4 my-3 rounded-lg border border-[var(--app-border)] bg-[var(--app-panel)]">
     <summary className="cursor-pointer rounded-lg px-4 py-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]">{t("sleep.title")}</summary>
@@ -114,27 +143,27 @@ export function SleepScreens({ device }: { device: EReaderDevice | null }) {
           <div className="grid grid-cols-5 gap-2" role="group" aria-label={t("sleep.design")}>
             {designs.map((design, i) => <button key={design} type="button" aria-label={`${t("sleep.design")} ${i + 1}`} aria-pressed={source === design}
               className={`relative rounded-lg border-2 p-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] focus-visible:ring-offset-2 ${source === design ? "border-[var(--app-accent)] bg-[var(--app-accent)]/10" : "border-[var(--app-border)] bg-[var(--app-surface)] hover:border-[var(--app-accent)]"}`}
-              onClick={() => { if (source !== design) { setReady(false); setSource(design); } }}>
+              onClick={() => dispatch({ type: "select", source: design })}>
               <img src={design} alt="" className="mx-auto h-28 max-w-full rounded-sm" />
               {source === design && <Check aria-hidden="true" className="absolute right-1 top-1 h-4 w-4 rounded-full bg-[var(--app-accent)] text-white" />}
             </button>)}
           </div>
           <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-[var(--app-border)] bg-[var(--app-surface)] p-4"
-            onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!busy && !conflict) importImage(e.dataTransfer.files[0]); }}>
+            onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (!busy && !conflict) void importImage(e.dataTransfer.files[0]); }}>
             <Upload aria-hidden="true" className="h-5 w-5 text-[var(--app-ink-muted)]" />
             <p className="flex-1 text-sm text-[var(--app-ink-muted)]">{t("sleep.import")}</p>
-            <input ref={fileInput} className="hidden" type="file" accept="image/png,image/jpeg" aria-label={t("sleep.chooseImage")} onChange={e => { importImage(e.target.files?.[0]); e.target.value = ""; }} />
+            <input ref={fileInput} className="hidden" type="file" accept="image/png,image/jpeg" aria-label={t("sleep.chooseImage")} onChange={e => { void importImage(e.target.files?.[0]); e.target.value = ""; }} />
             <Button variant="outline" onClick={() => fileInput.current?.click()}>{t("sleep.chooseImage")}</Button>
           </div>
           <div className="grid max-w-xl grid-cols-[120px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 text-sm">
             <label htmlFor="sleep-size">{t("sleep.size")}</label>
-            <select id="sleep-size" className={controlClass} value={size} onChange={e => { setReady(false); setSize(e.target.value); }}>{screenSizes.map(s => <option key={s}>{s}</option>)}</select>
+            <select id="sleep-size" className={controlClass} value={size} onChange={e => setSize(e.target.value)}>{screenSizes.map(s => <option key={s}>{s}</option>)}</select>
             <label htmlFor="sleep-layout">{t("sleep.layout")}</label>
-            <select id="sleep-layout" className={controlClass} value={mode} onChange={e => { setReady(false); setMode(e.target.value as "fit" | "crop"); }}><option value="fit">{t("sleep.fit")}</option><option value="crop">{t("sleep.crop")}</option></select>
+            <select id="sleep-layout" className={controlClass} value={mode} onChange={e => setMode(e.target.value as "fit" | "crop")}><option value="fit">{t("sleep.fit")}</option><option value="crop">{t("sleep.crop")}</option></select>
             <label htmlFor="sleep-name">{t("sleep.name")}</label>
             <div className="flex items-center gap-2"><Input ref={nameInput} id="sleep-name" value={name} onChange={e => setName(e.target.value)} /><span className="text-[var(--app-ink-muted)]">.png</span></div>
           </div>
-          <p className="break-all rounded-md bg-[var(--app-surface)] p-3 text-xs text-[var(--app-ink-muted)]">{device?.isConnected ? `${device.mountPath}/.kobo/screensaver/${name}.png` : t("sleep.manualHint")}</p>
+          <p className="break-all rounded-md bg-[var(--app-surface)] p-3 text-xs text-[var(--app-ink-muted)]">{device?.isConnected ? sleepDestinationPreview(device.mountPath, name) : t("sleep.manualHint")}</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" disabled={busy || !ready || !device?.isConnected} onClick={() => void exportImage(true)}>{t(busy ? "sleep.working" : "sleep.device")}</Button>
             <Button variant="outline" disabled={busy || !ready} onClick={() => void exportImage(false)}>{t("sleep.manual")}</Button>

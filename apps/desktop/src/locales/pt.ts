@@ -9,7 +9,6 @@ export const ptTranslation = {
     "replace": "Substituir",
     "rename": "Escolher outro nome",
     "cancel": "Cancelar",
-
     "title": "Ecrãs de repouso",
     "caveat": "Experimental: sem testes em equipamento. Ative Mostrar leitura atual no Kobo; os modelos e firmware variam. Ejete após exportar.",
     "design": "Desenho",
@@ -25,12 +24,12 @@ export const ptTranslation = {
     "working": "A exportar…",
     "preview": "Pré-visualização em cinzento",
     "saved": "Guardado: {{path}}",
-    "conflict": "Este nome existe. Escolha outro para preservar o ficheiro.",
     "invalid_name": "Use letras, números, hífenes ou sublinhados (1–80 caracteres).",
     "invalid_image": "Escolha um PNG ou JPEG válido com menos de 32 MB.",
+    "too_large": "A imagem é muito grande. Use no máximo 10.000 pixels por lado e 40 megapixels.",
     "write_failed": "Falha de escrita; verifique o destino antes de repetir.",
     "unavailable": "Destino indisponível. Verifique o Kobo ou escolha uma pasta."
-},
+  },
 
   topbar: {
     ...enTranslation.topbar,

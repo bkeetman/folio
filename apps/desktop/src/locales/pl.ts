@@ -9,7 +9,6 @@ export const plTranslation = {
     "replace": "Zastąp",
     "rename": "Wybierz inną nazwę",
     "cancel": "Anuluj",
-
     "title": "Ekrany uśpienia",
     "caveat": "Eksperymentalne: bez testów sprzętowych. Włącz pokazywanie bieżącej lektury na Kobo; modele i oprogramowanie różnią się. Wysuń bezpiecznie po eksporcie.",
     "design": "Wzór",
@@ -25,12 +24,12 @@ export const plTranslation = {
     "working": "Eksportowanie…",
     "preview": "Podgląd w odcieniach szarości",
     "saved": "Zapisano: {{path}}",
-    "conflict": "Ta nazwa istnieje. Wybierz inną, aby zachować plik.",
     "invalid_name": "Użyj liter, cyfr, łączników lub podkreśleń (1–80 znaków).",
     "invalid_image": "Wybierz poprawny PNG lub JPEG poniżej 32 MB.",
+    "too_large": "Obraz jest za duży. Użyj maksymalnie 10 000 pikseli na bok i 40 megapikseli.",
     "write_failed": "Zapis nieudany; sprawdź cel przed ponowieniem.",
     "unavailable": "Cel niedostępny. Sprawdź Kobo lub wybierz folder."
-},
+  },
 
   topbar: {
     ...enTranslation.topbar,

@@ -9,7 +9,6 @@ export const itTranslation = {
     "replace": "Sostituisci",
     "rename": "Scegli un altro nome",
     "cancel": "Annulla",
-
     "title": "Schermate di riposo",
     "caveat": "Sperimentale: nessuna prova hardware. Attiva Mostra lettura attuale sul Kobo; modelli e firmware variano. Espelli dopo l’esportazione.",
     "design": "Disegno",
@@ -25,12 +24,12 @@ export const itTranslation = {
     "working": "Esportazione…",
     "preview": "Anteprima in scala di grigi",
     "saved": "Salvato: {{path}}",
-    "conflict": "Questo nome esiste. Scegline un altro per conservare il file.",
     "invalid_name": "Usa lettere, numeri, trattini o trattini bassi (1–80 caratteri).",
     "invalid_image": "Scegli un PNG o JPEG valido sotto 32 MB.",
+    "too_large": "Immagine troppo grande. Usa al massimo 10.000 pixel per lato e 40 megapixel.",
     "write_failed": "Scrittura fallita; controlla la destinazione prima di riprovare.",
     "unavailable": "Destinazione non disponibile. Controlla Kobo o scegli una cartella."
-},
+  },
 
   topbar: {
     ...enTranslation.topbar,

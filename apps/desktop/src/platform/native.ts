@@ -4,6 +4,7 @@ import {
   invoke as tauriInvoke,
   isTauri as tauriIsTauri,
   type InvokeArgs,
+  type InvokeOptions,
 } from "@tauri-apps/api/core";
 import {
   listen as tauriListen,
@@ -43,7 +44,7 @@ export type NativeCoreDependencies = {
 
 export type NativeBridge = {
   isAvailable: () => boolean;
-  invoke: <T>(command: string, args?: InvokeArgs) => Promise<T>;
+  invoke: <T>(command: string, args?: InvokeArgs, options?: InvokeOptions) => Promise<T>;
   invokeCapability: <T>(
     command: string,
     args?: InvokeArgs,
@@ -73,11 +74,11 @@ export function createLoadingCapabilityState<T>(): CapabilityState<T> {
 export function createNativeBridge(dependencies: NativeCoreDependencies): NativeBridge {
   const isAvailable = () => dependencies.isAvailable();
 
-  const invoke = async <T>(command: string, args?: InvokeArgs): Promise<T> => {
+  const invoke = async <T>(command: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> => {
     if (!isAvailable()) {
       throw new NativeCapabilityUnavailableError(command);
     }
-    return dependencies.invoke<T>(command, args);
+    return dependencies.invoke<T>(command, args, options);
   };
 
   const invokeCapability = async <T>(
