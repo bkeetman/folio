@@ -32,8 +32,10 @@ const MissingFilesView = lazy(() =>
 const BookEditView = lazy(() =>
   import("../BookEditView").then((module) => ({ default: module.BookEditView }))
 );
-const EReaderView = lazy(() =>
-  import("../EReaderView").then((module) => ({ default: module.EReaderView }))
+const EreaderRoute = lazy(() =>
+  import("../../features/ereader/EreaderRoute").then((module) => ({
+    default: module.EreaderRoute,
+  })),
 );
 
 export function AppRouteViews({
@@ -228,43 +230,10 @@ export function AppRouteViews({
       ) : null}
 
         {view === "ereader" ? (
-          <EReaderView
-            devices={ereader.ereaderDevices}
-            selectedDeviceId={ereader.selectedEreaderDeviceId}
-            setSelectedDeviceId={ereader.setSelectedEreaderDeviceId}
-            ereaderBooks={ereader.ereaderBooks}
-            syncQueue={ereader.ereaderSyncQueue}
+          <EreaderRoute
+            feature={ereader.feature}
             libraryItems={library.libraryItems}
-            onAddDevice={async (name, mountPath) => {
-              await ereader.onAddEreaderDevice(name, mountPath);
-            }}
-            onRemoveDevice={async (deviceId) => {
-              await ereader.onRemoveEreaderDevice(deviceId);
-            }}
-            onScanDevice={async (deviceId) => {
-              await ereader.onScanEreaderDevice(deviceId);
-            }}
-            onQueueAdd={async (itemId) => {
-              await ereader.onQueueEreaderAdd(itemId);
-            }}
-            onQueueRemove={async (ereaderPath) => {
-              await ereader.onQueueEreaderRemove(ereaderPath);
-            }}
-            onQueueImport={async (ereaderPath) => {
-              await ereader.onQueueEreaderImport(ereaderPath);
-            }}
-            onQueueUpdate={async (itemId, ereaderPath) => {
-              await ereader.onQueueEreaderUpdate(itemId, ereaderPath);
-            }}
-            onExecuteSync={ereader.onExecuteSync}
-            onOpenChanges={ereader.onOpenChangesFromEreader}
-            onRefreshDevices={async () => {
-              await ereader.onRefreshDevices();
-            }}
-            scanning={ereader.ereaderScanning}
-            scanProgress={ereader.ereaderScanProgress}
-            syncing={ereader.ereaderSyncing}
-            syncProgress={ereader.ereaderSyncProgress}
+            onOpenChanges={ereader.onOpenChanges}
           />
         ) : null}
       </>

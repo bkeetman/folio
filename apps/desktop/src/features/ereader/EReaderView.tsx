@@ -10,12 +10,12 @@ import {
   type ComponentProps,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { convertFileSrc, open } from "../platform/native";
-import { ScanProgressBar, SyncProgressBar } from "../components/ProgressBar";
-import { Badge } from "../components/ui/Badge";
-import { Button } from "../components/ui/Button";
-import { Panel } from "../components/ui/Panel";
-import type { EReaderBook, EReaderDevice, LibraryItem, ScanProgress, SyncProgress, SyncQueueItem } from "../types/library";
+import { convertFileSrc, open } from "../../platform/native";
+import { ScanProgressBar, SyncProgressBar } from "../../components/ProgressBar";
+import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
+import { Panel } from "../../components/ui/Panel";
+import type { EReaderBook, EReaderDevice, LibraryItem, ScanProgress, SyncProgress, SyncQueueItem } from "../../types/library";
 
 type EReaderFilter = "on-device" | "device-only" | "queued" | "all";
 
@@ -453,7 +453,7 @@ export function EReaderView({
             variant="outline"
             size="sm"
             onClick={() => selectedDeviceId && onScanDevice(selectedDeviceId)}
-            disabled={!selectedDevice?.isConnected || scanning}
+            disabled={!selectedDevice?.isConnected || scanning || syncing}
             className="min-w-[138px] justify-center whitespace-nowrap"
           >
             <RefreshCw className={`w-4 h-4 mr-2 ${scanning ? "animate-spin" : ""}`} />

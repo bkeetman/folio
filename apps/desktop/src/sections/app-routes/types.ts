@@ -1,12 +1,11 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { ChangesFeatureView } from "../../features/changes/useChangesFeature";
+import type { EreaderRouteProps } from "../../features/ereader/EreaderRoute";
 import type { LibraryRouteProps } from "../../features/library/LibraryRoute";
 import type { ThemeMode } from "../../hooks/useTheme";
 import type {
   DuplicateGroup,
   EnrichmentCandidate,
-  EReaderBook,
-  EReaderDevice,
   FixFilter,
   ImportRequest,
   InboxItem,
@@ -17,9 +16,6 @@ import type {
   OperationProgress,
   OrganizePlan,
   OrganizerLog,
-  ScanProgress,
-  SyncProgress,
-  SyncQueueItem,
   Tag,
   View,
 } from "../../types/library";
@@ -141,27 +137,7 @@ export type AppRoutesTagsProps = {
   handleUpdateTag: (tagId: string, name: string, color: string) => void | Promise<void>;
 };
 
-export type AppRoutesEreaderProps = {
-  ereaderDevices: EReaderDevice[];
-  selectedEreaderDeviceId: string | null;
-  setSelectedEreaderDeviceId: Dispatch<SetStateAction<string | null>>;
-  ereaderBooks: EReaderBook[];
-  ereaderSyncQueue: SyncQueueItem[];
-  onAddEreaderDevice: (name: string, mountPath: string) => void | Promise<void>;
-  onRemoveEreaderDevice: (deviceId: string) => void | Promise<void>;
-  onScanEreaderDevice: (deviceId: string) => void | Promise<void>;
-  onQueueEreaderAdd: (itemId: string) => void | Promise<void>;
-  onQueueEreaderRemove: (ereaderPath: string) => void | Promise<void>;
-  onQueueEreaderImport: (ereaderPath: string) => void | Promise<void>;
-  onQueueEreaderUpdate: (itemId: string, ereaderPath: string) => void | Promise<void>;
-  onExecuteSync: () => void;
-  onOpenChangesFromEreader: () => void;
-  onRefreshDevices: () => void | Promise<void>;
-  ereaderScanning: boolean;
-  ereaderScanProgress: ScanProgress | null;
-  ereaderSyncing: boolean;
-  ereaderSyncProgress: SyncProgress | null;
-};
+export type AppRoutesEreaderProps = Omit<EreaderRouteProps, "libraryItems">;
 
 export type AppRoutesProps = {
   view: View;

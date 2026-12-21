@@ -292,6 +292,11 @@ export const nlTranslation = {
         deviceDisconnected: "Apparaat is niet verbonden. Verbind opnieuw om te scannen en te synchroniseren.",
         clickScanHint: "Klik op \"Apparaat scannen\" om boeken op je eReader te zien.",
         noBooksForFilter: "Geen boeken voor het huidige filter.",
+        unsupportedTitle: "eReader-synchronisatie vraagt de desktop-app",
+        unsupportedHint: "Een eReader koppelen, scannen en synchroniseren gebruikt het bestandssysteem en werkt daarom alleen in de Folio desktop-app.",
+        syncSucceeded: "Synchronisatie klaar: {{summary}}",
+        retry: "Opnieuw proberen",
+        dismiss: "Sluiten",
         stats: {
           onDevice: "Op apparaat",
           matched: "Gematcht",
