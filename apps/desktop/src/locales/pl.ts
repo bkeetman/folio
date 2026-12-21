@@ -57,7 +57,7 @@ export const plTranslation = {
   sidebar: {
     ...enTranslation.sidebar,
     library: "Biblioteka",
-    maintenance: "Konserwacja",
+    tools: "Narzedzia",
     books: "Ksiazki",
     authors: "Autorzy",
     series: "Serie",

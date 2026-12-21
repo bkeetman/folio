@@ -52,7 +52,7 @@ export const nlTranslation = {
       },
       sidebar: {
         library: "Bibliotheek",
-        maintenance: "Onderhoud",
+        tools: "Gereedschap",
         books: "Boeken",
         authors: "Auteurs",
         series: "Series",
