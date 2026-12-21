@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type {
   Author,
   BookDisplay,
@@ -6,7 +6,12 @@ import type {
   LibraryItem,
   Tag,
 } from "../../types/library";
-import { createLibraryWorkspaceStore, type LibraryWorkspaceStore } from "./library-workspace";
+import {
+  createLibraryWorkspaceStore,
+  entityDrilldownFilters,
+  type LibraryEntityRef,
+  type LibraryWorkspaceStore,
+} from "./library-workspace";
 import { readInitialLibrarySort } from "./useLibraryRouteState";
 
 type SampleBook = {
@@ -57,6 +62,23 @@ export function useLibraryFeature({
   const [selectedSeries, setSelectedSeries] = useState<string[]>([]);
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+
+  /**
+   * Drill into one author, series or category (overview routes and Inspector
+   * links): a fresh discovery context (query, format, status, tags, batch
+   * selection and return position reset; ordering and presentation kept)
+   * filtered on exactly that entity.
+   */
+  const drillDownToEntity = useCallback(
+    (entity: LibraryEntityRef) => {
+      workspace.dispatch({ type: "startDrilldown" });
+      const filters = entityDrilldownFilters(entity);
+      setSelectedAuthorNames(filters.selectedAuthorNames);
+      setSelectedSeries(filters.selectedSeries);
+      setSelectedGenres(filters.selectedGenres);
+    },
+    [workspace],
+  );
 
   const uniqueAuthors = useMemo((): Author[] => {
     const counts = new Map<string, number>();
@@ -189,6 +211,7 @@ export function useLibraryFeature({
     setSelectedGenres,
     selectedItemId,
     setSelectedItemId,
+    drillDownToEntity,
     uniqueAuthors,
     uniqueSeries,
     uniqueCategories,

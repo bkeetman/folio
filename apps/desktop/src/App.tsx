@@ -16,6 +16,7 @@ import { useChangesFeature } from "./features/changes/useChangesFeature";
 import {
   isLibraryBooksView,
   resolveViewScrollTarget,
+  type LibraryEntityRef,
 } from "./features/library/library-workspace";
 import {
   useLibraryFeature,
@@ -289,9 +290,7 @@ function App() {
     selectedItemId,
     setSelectedItemId,
     selectedAuthorNames,
-    setSelectedAuthorNames,
-    setSelectedSeries,
-    setSelectedGenres,
+    drillDownToEntity,
     allBooks,
     selectedItem,
     selectedTags,
@@ -744,6 +743,19 @@ function App() {
     [ereaderSyncQueue]
   );
 
+  const handleOpenEntityBooks = useCallback(
+    (entity: LibraryEntityRef) => {
+      drillDownToEntity(entity);
+      if (isLibraryBooksView(view)) {
+        // Already on books: no route change will reset the scroll position.
+        mainScrollRef.current?.scrollTo({ top: 0, behavior: "auto" });
+        return;
+      }
+      setViewWithTransition("library-books");
+    },
+    [drillDownToEntity, setViewWithTransition, view],
+  );
+
   useLayoutEffect(() => {
     const scrollContainer = mainScrollRef.current;
     if (!scrollContainer) return;
@@ -1074,11 +1086,8 @@ function App() {
             handleRemoveTag={(tagId) => void handleRemoveTag(tagId)}
             clearCoverOverride={clearCoverOverride}
             fetchCoverOverride={(itemId) => void fetchCoverOverride(itemId)}
-            setView={setViewWithTransition}
             selectedAuthorNames={selectedAuthorNames}
-            setSelectedAuthorNames={setSelectedAuthorNames}
-            setSelectedSeries={setSelectedSeries}
-            setSelectedGenres={setSelectedGenres}
+            onOpenEntityBooks={handleOpenEntityBooks}
             ereaderConnected={ereaderDevices.some((d) => d.isConnected)}
             ereaderSyncStatus={selectedItem ? (() => {
               const onDevice = ereaderBooks.find((eb) => eb.matchedItemId === selectedItem.id);

@@ -15,10 +15,15 @@ import {
   removeActiveLibraryFilter,
 } from "./active-filters";
 import type { LibraryFilterCriteria } from "./library-model";
+import type { LibraryEntityRef } from "./library-workspace";
 import { matchesSavedView, type SavedLibraryView, type SavedViewSnapshot } from "./saved-views";
 import { useSavedLibraryViews } from "./useSavedLibraryViews";
 import type { LibraryFeature } from "./useLibraryFeature";
 import { useLibraryRouteState } from "./useLibraryRouteState";
+
+function resolveNames(value: SetStateAction<string[]>, previous: string[]): string[] {
+  return typeof value === "function" ? value(previous) : value;
+}
 
 export type LibraryRouteProps = {
   view: View;
@@ -52,8 +57,18 @@ export function LibraryRoute({
   enrichingItems,
 }: LibraryRouteProps) {
   // Drilling into one author, series or category from an overview route starts
-  // a fresh discovery context; plain navigation away and back keeps it.
-  const startDrilldown = () => feature.workspace.dispatch({ type: "startDrilldown" });
+  // a fresh discovery context filtered on exactly that entity; plain
+  // navigation away and back keeps the workspace.
+  const drillDown = (kind: LibraryEntityRef["kind"], names: string[]) => {
+    if (names.length === 1) {
+      feature.drillDownToEntity({ kind, name: names[0] });
+      return;
+    }
+    feature.workspace.dispatch({ type: "startDrilldown" });
+    if (kind === "author") feature.setSelectedAuthorNames(names);
+    else if (kind === "series") feature.setSelectedSeries(names);
+    else feature.setSelectedGenres(names);
+  };
 
   if (view === "library" || view === "library-books") {
     if (!libraryReady) {
@@ -87,10 +102,9 @@ export function LibraryRoute({
         authors={feature.uniqueAuthors}
         selectedAuthorNames={feature.selectedAuthorNames}
         setSelectedItemId={feature.setSelectedItemId}
-        setSelectedAuthorNames={(value) => {
-          startDrilldown();
-          feature.setSelectedAuthorNames(value);
-        }}
+        setSelectedAuthorNames={(value) =>
+          drillDown("author", resolveNames(value, feature.selectedAuthorNames))
+        }
         setSelectedGenres={feature.setSelectedGenres}
         setView={setView}
       />
@@ -102,10 +116,9 @@ export function LibraryRoute({
       <SeriesView
         series={feature.uniqueSeries}
         books={feature.allBooks}
-        setSelectedSeries={(value) => {
-          startDrilldown();
-          feature.setSelectedSeries(value);
-        }}
+        setSelectedSeries={(value) =>
+          drillDown("series", resolveNames(value, feature.selectedSeries))
+        }
         setSelectedGenres={feature.setSelectedGenres}
         setView={setView}
         onSelectBook={(bookId) => {
@@ -120,10 +133,9 @@ export function LibraryRoute({
     return (
       <CategoriesView
         categories={feature.uniqueCategories}
-        setSelectedGenres={(value) => {
-          startDrilldown();
-          feature.setSelectedGenres(value);
-        }}
+        setSelectedGenres={(value) =>
+          drillDown("category", resolveNames(value, feature.selectedGenres))
+        }
         setView={setView}
       />
     );

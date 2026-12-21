@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { BookDisplay } from "../../types/library";
 import {
   createLibraryWorkspaceStore,
+  entityDrilldownFilters,
   libraryWorkspaceReducer,
   resolveViewScrollTarget,
   type LibraryWorkspaceAction,
@@ -227,4 +228,21 @@ test("other routes restore their own last position, or start at the top", () => 
   const saved = { "library-authors": 300 };
   assert.equal(resolveViewScrollTarget("library-authors", saved, 1200), 300);
   assert.equal(resolveViewScrollTarget("settings", saved, 1200), 0);
+});
+test("an entity drill-down filters on exactly that author, series or category", () => {
+  assert.deepEqual(entityDrilldownFilters({ kind: "author", name: "Le Guin" }), {
+    selectedAuthorNames: ["Le Guin"],
+    selectedSeries: [],
+    selectedGenres: [],
+  });
+  assert.deepEqual(entityDrilldownFilters({ kind: "series", name: "Earthsea" }), {
+    selectedAuthorNames: [],
+    selectedSeries: ["Earthsea"],
+    selectedGenres: [],
+  });
+  assert.deepEqual(entityDrilldownFilters({ kind: "category", name: "Fantasy" }), {
+    selectedAuthorNames: [],
+    selectedSeries: [],
+    selectedGenres: ["Fantasy"],
+  });
 });

@@ -126,6 +126,31 @@ export function libraryWorkspaceReducer(
   }
 }
 
+/** One author, series or category the user drills into. */
+export type LibraryEntityRef = {
+  kind: "author" | "series" | "category";
+  name: string;
+};
+
+export type LibraryEntityFilters = {
+  selectedAuthorNames: string[];
+  selectedSeries: string[];
+  selectedGenres: string[];
+};
+
+/**
+ * Entity filters for a drill-down into one author, series or category, from an
+ * overview route or an Inspector link: exactly that entity, nothing else, so
+ * the result set matches what the user clicked.
+ */
+export function entityDrilldownFilters(entity: LibraryEntityRef): LibraryEntityFilters {
+  return {
+    selectedAuthorNames: entity.kind === "author" ? [entity.name] : [],
+    selectedSeries: entity.kind === "series" ? [entity.name] : [],
+    selectedGenres: entity.kind === "category" ? [entity.name] : [],
+  };
+}
+
 /** Both route ids render the books route; they share one return position. */
 export function isLibraryBooksView(view: View): boolean {
   return view === "library" || view === "library-books";

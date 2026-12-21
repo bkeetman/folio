@@ -1,5 +1,4 @@
 import { BookOpen, FileText, FolderOpen, Globe, HardDrive, Loader2, PencilLine, RefreshCcw, UserRound } from "lucide-react";
-import type { Dispatch, SetStateAction } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invokeCapability, type CapabilityState } from "../platform/native";
@@ -8,7 +7,8 @@ import { Badge, Button, Separator } from "../components/ui";
 import { emitAuthorProfileUpdated } from "../lib/authorProfileEvents";
 import { getLanguageFlag, getLanguageName, isKnownLanguageCode } from "../lib/languageFlags";
 import { getTagColorClass } from "../lib/tagColors";
-import type { AuthorProfile, FileItem, Tag, View } from "../types/library";
+import type { LibraryEntityRef } from "../features/library/library-workspace";
+import type { AuthorProfile, FileItem, Tag } from "../types/library";
 
 type EReaderSyncStatus = {
   isOnDevice: boolean;
@@ -114,11 +114,9 @@ type InspectorProps = {
   clearCoverOverride: (itemId: string) => void;
   fetchCoverOverride: (itemId: string) => void;
   // Navigation
-  setView: Dispatch<SetStateAction<View>>;
   selectedAuthorNames: string[];
-  setSelectedAuthorNames: Dispatch<SetStateAction<string[]>>;
-  setSelectedSeries: Dispatch<SetStateAction<string[]>>;
-  setSelectedGenres: Dispatch<SetStateAction<string[]>>;
+  /** Drill into one author, series or category in the books route. */
+  onOpenEntityBooks: (entity: LibraryEntityRef) => void;
   onNavigateToEdit: () => void;
   // eReader sync
   ereaderConnected: boolean;
@@ -137,11 +135,8 @@ export function Inspector({
   handleRemoveTag,
   clearCoverOverride,
   fetchCoverOverride,
-  setView,
   selectedAuthorNames,
-  setSelectedAuthorNames,
-  setSelectedSeries,
-  setSelectedGenres,
+  onOpenEntityBooks,
   ereaderConnected,
   ereaderSyncStatus,
   onQueueEreaderAdd,
@@ -393,33 +388,23 @@ export function Inspector({
     });
   };
 
+  // Links reset the books workspace like an overview drill-down, so the
+  // result set always matches the link (see CONTEXT.md, Library workspace).
   const handleAuthorClick = (authorName: string) => {
-    setSelectedAuthorNames([authorName]);
-    setSelectedSeries([]);
-    setSelectedGenres([]);
-    setView("library-books");
+    onOpenEntityBooks({ kind: "author", name: authorName });
   };
 
   const handleSeriesClick = (seriesName: string) => {
-    setSelectedSeries([seriesName]);
-    setSelectedAuthorNames([]);
-    setSelectedGenres([]);
-    setView("library-books");
+    onOpenEntityBooks({ kind: "series", name: seriesName });
   };
 
   const handleGenreClick = (genre: string) => {
-    setSelectedGenres([genre]);
-    setSelectedAuthorNames([]);
-    setSelectedSeries([]);
-    setView("library-books");
+    onOpenEntityBooks({ kind: "category", name: genre });
   };
 
   const handleOpenAuthorBooks = () => {
     if (!selectedAuthorName) return;
-    setSelectedAuthorNames([selectedAuthorName]);
-    setSelectedSeries([]);
-    setSelectedGenres([]);
-    setView("library-books");
+    onOpenEntityBooks({ kind: "author", name: selectedAuthorName });
   };
 
   const handleRefreshAuthorProfile = useCallback(
