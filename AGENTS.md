@@ -51,6 +51,8 @@
 - Changes model tests: `pnpm -C apps/desktop test:changes`.
 - Background operation model tests: `pnpm -C apps/desktop test:operations`.
 - Library route model tests: `pnpm -C apps/desktop test:library`.
+- Library filter/active-filter/saved-view/workspace single tests: `pnpm -C apps/desktop exec tsx --test src/features/library/<name>.test.ts` (e.g. `active-filters`, `saved-views`, `library-workspace`, `library-model`).
+- Library model benchmark (issue #23): `pnpm bench:library` (options: `-- --sizes 1000,5000,20000 --iterations 30 --json`).
 - Changes retry tests (Rust): `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml changes_retry_tests`.
 - Author metadata merge tests (Rust): `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml author_metadata::tests`.
 - Author metadata live source probe (manual, network): `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml author_metadata::tests::live_source_probe -- --ignored --nocapture`.
