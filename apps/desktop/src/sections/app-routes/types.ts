@@ -2,7 +2,8 @@ import type { Dispatch, SetStateAction } from "react";
 import type { ChangesFeatureView } from "../../features/changes/useChangesFeature";
 import type { EreaderRouteProps } from "../../features/ereader/EreaderRoute";
 import type { LibraryRouteProps } from "../../features/library/LibraryRoute";
-import type { ThemeMode } from "../../hooks/useTheme";
+import type { OrganizerFeature } from "../../features/organizer/useOrganizerFeature";
+import type { SettingsFeature } from "../../features/settings/useSettingsFeature";
 import type {
   DuplicateGroup,
   EnrichmentCandidate,
@@ -11,11 +12,8 @@ import type {
   InboxItem,
   ItemMetadata,
   LibraryItem,
-  MetadataSourceSetting,
   MissingFileItem,
   OperationProgress,
-  OrganizePlan,
-  OrganizerLog,
   Tag,
   View,
 } from "../../types/library";
@@ -73,37 +71,22 @@ export type AppRoutesFixProps = {
 
 export type AppRoutesChangesProps = ChangesFeatureView;
 
-export type AppRoutesOrganizerProps = {
-  organizeMode: string;
-  setOrganizeMode: Dispatch<SetStateAction<string>>;
-  organizeRoot: string | null;
-  organizeTemplate: string;
-  setOrganizeTemplate: Dispatch<SetStateAction<string>>;
-  organizePlan: OrganizePlan | null;
-  handlePlanOrganize: () => void | Promise<OrganizePlan | null>;
-  handleApplyOrganize: () => void | Promise<void>;
-  organizeStatus: string | null;
-  organizeProgress: OperationProgress | null;
-  organizing: boolean;
-  organizeLog: OrganizerLog | null;
+export type AppRoutesOrganizerProps = OrganizerFeature;
+
+export type AppRoutesImportProps = {
   onImportCancel: () => void;
   onImportStart: (request: ImportRequest) => Promise<void>;
+  /** Library preference read by Import; owned by Settings. */
+  libraryRoot: string | null;
+  /** Library preference read by Import; owned by Organizer. */
+  template: string;
 };
 
-export type AppRoutesSettingsProps = {
-  onChooseRoot: () => Promise<void>;
-  onNormalizeDescriptions: () => Promise<void>;
-  normalizingDescriptions: boolean;
-  onBatchFixTitles: () => Promise<void>;
-  batchFixingTitles: boolean;
-  metadataSources: MetadataSourceSetting[];
-  onSetMetadataSourceEnabled: (id: string, enabled: boolean) => Promise<void>;
-  metadataSourcesSaving: boolean;
-  themeMode: ThemeMode;
-  setThemeMode: Dispatch<SetStateAction<ThemeMode>>;
-};
+export type AppRoutesSettingsProps = SettingsFeature;
 
 export type AppRoutesMissingFilesProps = {
+  /** Library preference read by Missing files; owned by Settings. */
+  libraryRoot: string | null;
   missingFiles: MissingFileItem[];
   onRelinkMissing: (fileId: string) => void | Promise<void>;
   onRemoveMissing: (fileId: string) => void | Promise<void>;
@@ -150,6 +133,7 @@ export type AppRoutesProps = {
   fix: AppRoutesFixProps;
   changes: AppRoutesChangesProps;
   organizer: AppRoutesOrganizerProps;
+  importer: AppRoutesImportProps;
   settings: AppRoutesSettingsProps;
   missingFiles: AppRoutesMissingFilesProps;
   edit: AppRoutesEditProps;

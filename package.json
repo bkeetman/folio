@@ -17,6 +17,7 @@
     "test:changes": "pnpm --filter desktop test:changes",
     "test:ereader": "pnpm --filter desktop test:ereader",
     "test:operations": "pnpm --filter desktop test:operations",
+    "test:organizer-settings": "pnpm --filter desktop test:organizer-settings",
     "bench:library": "pnpm --filter desktop bench:library"
   },
   "packageManager": "pnpm@10.28.2"

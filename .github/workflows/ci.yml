@@ -86,3 +86,6 @@ jobs:
 
       - name: Cover tests
         run: pnpm test:covers
+
+      - name: Organizer and Settings route tests
+        run: pnpm test:organizer-settings

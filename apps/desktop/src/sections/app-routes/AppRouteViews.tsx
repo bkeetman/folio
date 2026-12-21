@@ -17,14 +17,18 @@ const DuplicatesView = lazy(() =>
 const FixView = lazy(() =>
   import("../FixView").then((module) => ({ default: module.FixView }))
 );
-const OrganizerView = lazy(() =>
-  import("../OrganizerView").then((module) => ({ default: module.OrganizerView }))
+const OrganizerRoute = lazy(() =>
+  import("../../features/organizer/OrganizerRoute").then((module) => ({
+    default: module.OrganizerRoute,
+  })),
 );
 const ImportView = lazy(() =>
   import("../ImportView").then((module) => ({ default: module.ImportView }))
 );
-const SettingsView = lazy(() =>
-  import("../SettingsView").then((module) => ({ default: module.SettingsView }))
+const SettingsRoute = lazy(() =>
+  import("../../features/settings/SettingsRoute").then((module) => ({
+    default: module.SettingsRoute,
+  })),
 );
 const MissingFilesView = lazy(() =>
   import("../MissingFilesView").then((module) => ({ default: module.MissingFilesView }))
@@ -49,6 +53,7 @@ export function AppRouteViews({
   fix,
   changes,
   organizer,
+  importer,
   settings,
   missingFiles,
   edit,
@@ -129,51 +134,26 @@ export function AppRouteViews({
       ) : null}
 
       {view === "organize" ? (
-        <OrganizerView
-          organizeMode={organizer.organizeMode}
-          setOrganizeMode={organizer.setOrganizeMode}
-          organizeRoot={organizer.organizeRoot}
-          organizeTemplate={organizer.organizeTemplate}
-          setOrganizeTemplate={organizer.setOrganizeTemplate}
-          organizePlan={organizer.organizePlan}
-          handlePlanOrganize={() => void organizer.handlePlanOrganize()}
-          handleApplyOrganize={() => void organizer.handleApplyOrganize()}
-          organizeStatus={organizer.organizeStatus}
-          organizeProgress={organizer.organizeProgress}
-          organizing={organizer.organizing}
-          organizeLog={organizer.organizeLog}
-        />
+        <OrganizerRoute feature={organizer} />
       ) : null}
 
       {view === "import" ? (
         <ImportView
-          onCancel={organizer.onImportCancel}
-          onImportStart={organizer.onImportStart}
-          libraryRoot={organizer.organizeRoot}
-          template={organizer.organizeTemplate}
+          onCancel={importer.onImportCancel}
+          onImportStart={importer.onImportStart}
+          libraryRoot={importer.libraryRoot}
+          template={importer.template}
         />
       ) : null}
 
       {view === "settings" ? (
-        <SettingsView
-          libraryRoot={organizer.organizeRoot}
-          onChooseRoot={settings.onChooseRoot}
-          onNormalizeDescriptions={settings.onNormalizeDescriptions}
-          normalizingDescriptions={settings.normalizingDescriptions}
-          onBatchFixTitles={settings.onBatchFixTitles}
-          batchFixingTitles={settings.batchFixingTitles}
-          metadataSources={settings.metadataSources}
-          onSetMetadataSourceEnabled={settings.onSetMetadataSourceEnabled}
-          metadataSourcesSaving={settings.metadataSourcesSaving}
-          themeMode={settings.themeMode}
-          setThemeMode={settings.setThemeMode}
-        />
+        <SettingsRoute feature={settings} />
       ) : null}
 
       {view === "missing-files" ? (
         <MissingFilesView
           items={missingFiles.missingFiles}
-          libraryRoot={organizer.organizeRoot}
+          libraryRoot={missingFiles.libraryRoot}
           onRelink={async (fileId) => {
             await missingFiles.onRelinkMissing(fileId);
           }}

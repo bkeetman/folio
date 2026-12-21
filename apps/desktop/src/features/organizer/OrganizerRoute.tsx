@@ -1,44 +1,32 @@
-
 import { ArrowRight, FolderInput, Loader2 } from "lucide-react";
-import type { Dispatch, SetStateAction } from "react";
-import { Button, Input } from "../components/ui";
-import type { OperationProgress, OrganizePlan, OrganizerLog } from "../types/library";
 
-type OrganizerViewProps = {
-    organizeMode: string;
-    setOrganizeMode: Dispatch<SetStateAction<string>>;
-    organizeRoot: string | null;
-    organizeTemplate: string;
-    setOrganizeTemplate: Dispatch<SetStateAction<string>>;
-    organizePlan: OrganizePlan | null;
-    handlePlanOrganize: () => void;
-    handleApplyOrganize: () => void;
-    organizeStatus: string | null;
-    organizeProgress: OperationProgress | null;
-    organizing: boolean;
-    organizeLog: OrganizerLog | null;
+import { Button, Input } from "../../components/ui";
+import { actionableOrganizeEntries, organizeProgressPercent } from "./organizer-model";
+import type { OrganizerFeature } from "./useOrganizerFeature";
+
+export type OrganizerRouteProps = {
+    feature: OrganizerFeature;
 };
 
-export function OrganizerView({
-    organizeMode,
-    setOrganizeMode,
-    organizeRoot,
-    organizeTemplate,
-    setOrganizeTemplate,
-    organizePlan,
-    handlePlanOrganize,
-    handleApplyOrganize,
-    organizeStatus,
-    organizeProgress,
-    organizing,
-    organizeLog,
-}: OrganizerViewProps) {
-    const actionableEntries = organizePlan
-        ? organizePlan.entries.filter((entry) => entry.action !== "skip")
-        : [];
-    const progressPercent = organizeProgress && organizeProgress.total > 0
-        ? Math.min(100, Math.round((organizeProgress.current / organizeProgress.total) * 100))
-        : 0;
+export function OrganizerRoute({ feature }: OrganizerRouteProps) {
+    const {
+        mode: organizeMode,
+        libraryRoot: organizeRoot,
+        template: organizeTemplate,
+        plan: organizePlan,
+        status: organizeStatus,
+        progress: organizeProgress,
+        organizing,
+        log: organizeLog,
+    } = feature.state;
+    const {
+        setMode: setOrganizeMode,
+        setTemplate: setOrganizeTemplate,
+        planOrganize,
+        applyOrganize,
+    } = feature.actions;
+    const actionableEntries = actionableOrganizeEntries(organizePlan);
+    const progressPercent = organizeProgressPercent(organizeProgress);
     return (
         <div className="flex flex-col gap-6 p-6">
             <div className="flex flex-col gap-2">
@@ -114,7 +102,7 @@ export function OrganizerView({
                             </span>
                         </div>
                     )}
-                    <Button variant="outline" onClick={handlePlanOrganize} disabled={organizing}>
+                    <Button variant="outline" onClick={() => void planOrganize()} disabled={organizing}>
                         {organizing ? (
                             <span className="flex items-center gap-2">
                                 <Loader2 size={14} className="animate-spin" />
@@ -126,7 +114,7 @@ export function OrganizerView({
                     </Button>
                     <Button
                         variant="primary"
-                        onClick={handleApplyOrganize}
+                        onClick={() => void applyOrganize()}
                         disabled={actionableEntries.length === 0 || organizing}
                         className="min-w-[140px]"
                     >
