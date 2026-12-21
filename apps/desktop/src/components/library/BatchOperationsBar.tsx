@@ -53,6 +53,7 @@ const fileLabels = {
     applied: "Written",
     error: "Write failed",
     missing: "Unavailable",
+    superseded: "Replaced by a newer EPUB update",
 };
 
 function parseAuthorsInput(value: string): string[] {

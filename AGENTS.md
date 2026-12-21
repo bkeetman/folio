@@ -179,4 +179,5 @@ Domain documentation uses a single-context layout. See `docs/agents/domain.md`.
 
 - Batch selection, review, and retry tests: `pnpm test:library`.
 - Batch EPUB and transactional Save fixtures: `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml batch_write_tests`.
+- Batch EPUB review regressions: `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml retrying_an_older_failed_batch` and `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml cover_removal_preserves_an_xhtml`.
 - Batch-edit panel regression tests: `pnpm -C apps/desktop exec tsx --test src/features/library/batch-edit.test.ts`.

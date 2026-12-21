@@ -9,7 +9,7 @@ export type BatchCatalogResult = {
 
 export type BatchEpubResult = {
   id: string;
-  status: "pending" | "writing" | "applied" | "error" | "missing";
+  status: "pending" | "writing" | "applied" | "error" | "missing" | "superseded";
   error?: string | null;
 };
 

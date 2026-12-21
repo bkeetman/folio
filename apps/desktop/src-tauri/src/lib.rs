@@ -11938,8 +11938,8 @@ fn queue_epub_change_ids_for_item(
         let mut pending = conn
             .prepare(
                 "SELECT changes_json FROM pending_changes
-             WHERE file_id = ?1 AND type = 'epub_meta' AND status = 'pending'
-             ORDER BY created_at, rowid",
+             WHERE file_id = ?1 AND type = 'epub_meta' AND status IN ('pending', 'error')
+             ORDER BY rowid",
             )
             .map_err(|err| err.to_string())?;
         let rows = pending
@@ -11953,11 +11953,6 @@ fn queue_epub_change_ids_for_item(
         }
         merge_epub_changes(&mut effective, changes);
         let changes_json = serde_json::to_string(&effective).map_err(|err| err.to_string())?;
-        conn.execute(
-      "DELETE FROM pending_changes WHERE file_id = ?1 AND type = 'epub_meta' AND status = 'pending'",
-      params![file_id],
-    )
-    .map_err(|err| err.to_string())?;
         let change_id = Uuid::new_v4().to_string();
         conn.execute(
       "INSERT INTO pending_changes (id, file_id, type, from_path, to_path, changes_json, status, created_at) \
@@ -11965,6 +11960,16 @@ fn queue_epub_change_ids_for_item(
       params![change_id, file_id, path, changes_json, now],
     )
     .map_err(|err| err.to_string())?;
+        // A later operation inherits unresolved fields. Keep its predecessors
+        // visible to batch receipts, but outside both retry entry points.
+        conn.execute(
+            "UPDATE pending_changes
+             SET status = 'superseded', error = NULL
+             WHERE file_id = ?1 AND type = 'epub_meta' AND status IN ('pending', 'error')
+               AND rowid < (SELECT rowid FROM pending_changes WHERE id = ?2)",
+            params![file_id, change_id],
+        )
+        .map_err(|err| err.to_string())?;
         created.push(change_id);
     }
 

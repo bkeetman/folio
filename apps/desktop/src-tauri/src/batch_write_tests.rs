@@ -55,6 +55,10 @@ impl EpubFixture {
     }
 
     fn book(&self, name: &str) -> std::path::PathBuf {
+        self.book_with_opf(name, r#"<package xmlns:dc="http://purl.org/dc/elements/1.1/" unique-identifier="uuid"><metadata><dc:title>Original</dc:title><dc:identifier id="uuid">urn:uuid:keep-me</dc:identifier><dc:identifier id="isbn">9780441172719</dc:identifier><dc:creator>Old Author</dc:creator><meta name="cover" content="art"/></metadata><manifest><item id="art" href="cover.jpg" properties="cover-image" media-type="image/jpeg"/><item id="text" href="chapter.xhtml"/></manifest><guide><reference type="cover" href="cover.jpg"/></guide><spine><itemref idref="text"/></spine></package>"#)
+    }
+
+    fn book_with_opf(&self, name: &str, opf: &str) -> std::path::PathBuf {
         let path = self.0.join(name);
         let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
         for (name, bytes) in [
@@ -63,10 +67,7 @@ impl EpubFixture {
                 "META-INF/container.xml",
                 r#"<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>"#,
             ),
-            (
-                "OPS/book.opf",
-                r#"<package xmlns:dc="http://purl.org/dc/elements/1.1/" unique-identifier="uuid"><metadata><dc:title>Original</dc:title><dc:identifier id="uuid">urn:uuid:keep-me</dc:identifier><dc:identifier id="isbn">9780441172719</dc:identifier><dc:creator>Old Author</dc:creator><meta name="cover" content="art"/></metadata><manifest><item id="art" href="cover.jpg" properties="cover-image" media-type="image/jpeg"/><item id="text" href="chapter.xhtml"/></manifest><guide><reference type="cover" href="cover.jpg"/></guide><spine><itemref idref="text"/></spine></package>"#,
-            ),
+            ("OPS/book.opf", opf),
             ("OPS/chapter.xhtml", "<p>Other content</p>"),
             ("OPS/cover.jpg", "fake cover data"),
         ] {
@@ -312,4 +313,123 @@ fn concurrent_executors_share_one_completed_epub_operation() {
     assert!(read_epub_text(&first, "OPS/book.opf")
         .unwrap()
         .contains("New Author"));
+}
+
+#[test]
+fn retrying_an_older_failed_batch_cannot_overwrite_a_newer_epub() {
+    let fixture = EpubFixture::new();
+    let mut conn = Connection::open_in_memory().unwrap();
+    for migration in [
+        MIGRATION_SQL,
+        MIGRATION_COVERS_SQL,
+        MIGRATION_PENDING_CHANGES_SQL,
+        MIGRATION_TAG_COLORS_SQL,
+        MIGRATION_ITEM_GENRES_SQL,
+        MIGRATION_AUTHORS_NORMALIZED_LOOKUP_SQL,
+        BATCH_SAVE_RECEIPTS_SQL,
+    ] {
+        conn.execute_batch(migration).unwrap();
+    }
+    conn.execute(
+        "INSERT INTO items (id, title, created_at, updated_at) VALUES ('book', 'Queued title', 1, 1)",
+        [],
+    )
+    .unwrap();
+    let path = fixture.0.join("book.epub");
+    conn.execute(
+        "INSERT INTO files (id, item_id, path, filename, extension, status, created_at, updated_at)
+         VALUES ('file', 'book', ?1, 'book.epub', 'epub', 'active', 1, 1)",
+        params![path.to_str().unwrap()],
+    )
+    .unwrap();
+    queue_epub_change_ids_for_item(
+        &conn,
+        "book",
+        &EpubChangeSet {
+            title: Some("Queued title".into()),
+            author: None,
+            ..author_change()
+        },
+        1,
+    )
+    .unwrap();
+
+    let save = |conn: &mut Connection, author: &str, request_id: &str| {
+        let payload = serde_json::from_value(serde_json::json!({
+            "requestId": request_id, "itemIds": ["book"], "authors": [author]
+        }))
+        .unwrap();
+        save_batch_metadata(conn, payload).unwrap().books.remove(0)
+    };
+    let first = save(
+        &mut conn,
+        "First author",
+        "c1b2feab-6107-4546-95e3-7acb04b2b1ad",
+    );
+    assert_eq!(first.catalog, "saved");
+    assert_eq!(
+        write_batch_epubs_from_conn(&conn, first.epub_ids.clone()).unwrap()[0].status,
+        "error"
+    );
+    fixture.book("book.epub");
+    let second = save(
+        &mut conn,
+        "Latest author",
+        "a1b2feab-6107-4546-95e3-7acb04b2b1ad",
+    );
+    assert_eq!(second.catalog, "saved");
+    assert_eq!(
+        write_batch_epubs_from_conn(&conn, second.epub_ids.clone()).unwrap()[0].status,
+        "applied"
+    );
+    let bytes_after_second = std::fs::read(&path).unwrap();
+
+    let retried = write_batch_epubs_from_conn(&conn, first.epub_ids.clone()).unwrap();
+    assert!(
+        std::fs::read(&path).unwrap() == bytes_after_second,
+        "retry changed the latest EPUB"
+    );
+    assert_eq!(retried[0].status, "superseded");
+    assert!(reset_failed_pending_changes(&conn, &first.epub_ids)
+        .unwrap()
+        .is_empty());
+    assert!(reset_failed_pending_changes(&conn, &[]).unwrap().is_empty());
+    assert_eq!(
+        get_item_details_from_conn(&conn, "book").unwrap().authors,
+        ["Latest author"]
+    );
+    assert_eq!(
+        write_batch_epubs_from_conn(&conn, second.epub_ids).unwrap()[0].status,
+        "applied"
+    );
+    let opf = read_epub_text(&path, "OPS/book.opf").unwrap();
+    assert!(opf.contains("Latest author"));
+    assert!(opf.contains("Queued title"));
+}
+
+#[test]
+fn cover_removal_preserves_an_xhtml_page_referenced_by_legacy_cover_metadata() {
+    let fixture = EpubFixture::new();
+    let path = fixture.book_with_opf(
+        "legacy-cover.epub",
+        r#"<package>
+          <metadata><meta name="cover" content="text"/></metadata>
+          <manifest>
+            <item id="text" href="chapter.xhtml" media-type="application/xhtml+xml"/>
+            <item id="art" href="cover.jpg" media-type="image/jpeg" properties="cover-image"/>
+          </manifest>
+          <spine><itemref idref="text"/></spine>
+        </package>"#,
+    );
+    parser::epub::remove_epub_cover(&path).unwrap();
+    let opf = read_epub_text(&path, "OPS/book.opf").unwrap();
+    assert!(opf
+        .contains(r#"<item id="text" href="chapter.xhtml" media-type="application/xhtml+xml"/>"#));
+    assert!(opf.contains(r#"<itemref idref="text"/>"#));
+    assert!(!opf.contains("cover.jpg"));
+    assert!(read_epub_text(&path, "OPS/cover.jpg").is_none());
+    assert_eq!(
+        read_epub_text(&path, "OPS/chapter.xhtml").as_deref(),
+        Some("<p>Other content</p>")
+    );
 }

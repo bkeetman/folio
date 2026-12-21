@@ -331,7 +331,7 @@ pub(crate) fn remove_epub_cover(path: &Path) -> Result<(), String> {
                         cover_ids.insert(id);
                     }
                 }
-                b"item" => {
+                b"item" if is_manifest_image(&node) => {
                     if let (Some(id), Some(href)) =
                         (attribute(&node, b"id"), attribute(&node, b"href"))
                     {
@@ -352,6 +352,7 @@ pub(crate) fn remove_epub_cover(path: &Path) -> Result<(), String> {
         }
     }
 
+    cover_ids.retain(|id| manifest.iter().any(|(image_id, _)| id == image_id));
     let cover_hrefs: std::collections::HashSet<_> = manifest
         .into_iter()
         .filter_map(|(id, href)| cover_ids.contains(&id).then_some(href))
@@ -380,7 +381,7 @@ pub(crate) fn remove_epub_cover(path: &Path) -> Result<(), String> {
                                 .is_some_and(|id| cover_ids.contains(id))
                         })
                 }
-                b"item" => has_cover_id(b"id") || has_cover_link(b"href"),
+                b"item" if is_manifest_image(node) => has_cover_id(b"id") || has_cover_link(b"href"),
                 b"itemref" => has_cover_id(b"idref"),
                 b"reference" => {
                     has_cover_link(b"href") || attribute(node, b"type").as_deref() == Some("cover")
@@ -429,6 +430,10 @@ pub(crate) fn remove_epub_cover(path: &Path) -> Result<(), String> {
         &removals,
         || Ok(()),
     )
+}
+
+fn is_manifest_image(node: &quick_xml::events::BytesStart<'_>) -> bool {
+    attribute(node, b"media-type").is_some_and(|media_type| media_type.starts_with("image/"))
 }
 
 fn attribute(node: &quick_xml::events::BytesStart<'_>, name: &[u8]) -> Option<String> {
