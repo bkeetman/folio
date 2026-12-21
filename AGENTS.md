@@ -57,6 +57,9 @@
 - Locale tests (every locale resolves every en key, placeholders match, Library workspace strings translated, plural forms present): `pnpm test:i18n` (or `pnpm -C apps/desktop exec tsx --test src/locales/locales.test.ts`). de/es/fr/it/pl/pt spread `enTranslation` and override a translated subset; nl is a full translation; `fallbackLng` is `en`.
 - Library filter/active-filter/saved-view/workspace single tests: `pnpm -C apps/desktop exec tsx --test src/features/library/<name>.test.ts` (e.g. `active-filters`, `saved-views`, `library-workspace`, `library-model`).
 - Library model benchmark (issues #22/#23; includes cover delivery): `pnpm bench:library` (options: `-- --sizes 1000,5000,20000 --iterations 30 --json`).
+- Library scale regression check (issue #23; webview + Rust backend against `apps/desktop/scripts/bench-budgets.json`, exits 1 over budget): `pnpm bench:check` (1k/5k/20k, Rust test profile). CI runs `pnpm bench:check -- --sizes 1000,5000`; product numbers: `pnpm bench:check -- --release`; other options `--skip-rust`, `--iterations N`, `--json-out <file>`.
+- Rust scale benchmark alone (ignored test, temp SQLite fixture): `FOLIO_BENCH_SIZES=1000,5000 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib library_bench::measure_library_scale -- --ignored --nocapture`. Fixture determinism test: `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml library_bench::fixture_is_deterministic`.
+- Library load helpers (facet merge, book rows): `pnpm -C apps/desktop exec tsx --test src/features/library/library-load.test.ts`.
 - Cover cache/loader/payload tests (issue #22): `pnpm test:covers` (single file: `pnpm -C apps/desktop exec tsx --test src/features/covers/cover-cache.test.ts`).
 - Cover delivery tests (Rust): `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml cover_delivery::tests`.
 - Performance budgets and the server-side paging decision: `docs/performance-library-scale.md`.

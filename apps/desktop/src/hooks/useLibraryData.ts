@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  mergeLibraryItemFacets,
+  type LibraryItemFacet,
+} from "../features/library/library-load";
 import { invoke, isTauri } from "../platform/native";
 import type {
   DuplicateGroup,
@@ -11,12 +15,6 @@ import type {
 type TitleCleanupIgnore = {
   itemId: string;
   titleSnapshot: string;
-};
-
-type LibraryItemFacet = {
-  itemId: string;
-  tags: LibraryItem["tags"];
-  isbn: string | null;
 };
 
 type UseLibraryDataArgs = {
@@ -51,18 +49,7 @@ export function useLibraryData({ setScanStatus }: UseLibraryDataArgs) {
     const started = nowMs();
     try {
       const facets = await invoke<LibraryItemFacet[]>("get_library_item_facets");
-      const byItemId = new Map(facets.map((facet) => [facet.itemId, facet]));
-      setLibraryItems((previous) =>
-        previous.map((item) => {
-          const facet = byItemId.get(item.id);
-          if (!facet) return item;
-          return {
-            ...item,
-            tags: facet.tags ?? [],
-            isbn: facet.isbn ?? null,
-          };
-        })
-      );
+      setLibraryItems((previous) => mergeLibraryItemFacets(previous, facets));
       console.info(
         `[perf] hydrateLibraryFacets facets=${facets.length} durationMs=${Math.round(nowMs() - started)}`
       );

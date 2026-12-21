@@ -4,6 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BookDisplay } from "../types/library";
 import { BookCard } from "./BookCard";
+import {
+  GRID_OVERSCAN,
+  LIST_OVERSCAN,
+  LIST_ROW_ESTIMATE,
+  gridLaneCount,
+  gridRowHeight,
+} from "./library-grid-layout";
 
 type LibraryGridProps = {
   books: BookDisplay[];
@@ -18,11 +25,6 @@ type LibraryGridProps = {
   enrichingItems?: Set<string>;
   scrollContainerRef: RefObject<HTMLElement | null>;
 };
-
-const GRID_MIN_CARD_WIDTH = 170;
-const GRID_GAP = 12;
-const GRID_PADDING_X = 24;
-const GRID_CARD_META_HEIGHT = 126;
 
 export function LibraryGrid({
   books,
@@ -62,27 +64,20 @@ export function LibraryGrid({
     };
   }, [viewMode]);
 
-  const laneCount = useMemo(() => {
-    const usableWidth = Math.max(0, gridWidth - GRID_PADDING_X);
-    if (usableWidth <= 0) return 1;
-    return Math.max(1, Math.floor((usableWidth + GRID_GAP) / (GRID_MIN_CARD_WIDTH + GRID_GAP)));
-  }, [gridWidth]);
+  const laneCount = useMemo(() => gridLaneCount(gridWidth), [gridWidth]);
 
   const rowCount = Math.ceil(books.length / laneCount);
-  const estimatedGridRowHeight = useMemo(() => {
-    const usableWidth = Math.max(0, gridWidth - GRID_PADDING_X);
-    const totalGapWidth = Math.max(0, (laneCount - 1) * GRID_GAP);
-    const columnWidth = Math.max(0, (usableWidth - totalGapWidth) / laneCount);
-    const coverHeight = columnWidth * 1.5; // aspect-[2/3]
-    return Math.max(280, Math.round(coverHeight + GRID_CARD_META_HEIGHT + GRID_GAP));
-  }, [gridWidth, laneCount]);
+  const estimatedGridRowHeight = useMemo(
+    () => gridRowHeight(gridWidth, laneCount),
+    [gridWidth, laneCount],
+  );
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const listVirtualizer = useVirtualizer({
     count: books.length,
     getScrollElement: () => scrollContainerRef.current,
-    estimateSize: () => 78,
-    overscan: 10,
+    estimateSize: () => LIST_ROW_ESTIMATE,
+    overscan: LIST_OVERSCAN,
     enabled: viewMode === "list",
   });
 
@@ -90,7 +85,7 @@ export function LibraryGrid({
     count: rowCount,
     getScrollElement: () => scrollContainerRef.current,
     estimateSize: () => estimatedGridRowHeight,
-    overscan: 4,
+    overscan: GRID_OVERSCAN,
     enabled: viewMode === "grid",
   });
 

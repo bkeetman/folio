@@ -1,0 +1,448 @@
+{
+  "description": "Library scale regression budgets (issue #23), read by scripts/bench-check.ts. Each budget is {median, max} for one metric and library size; a run fails when either is exceeded. Node metrics use profile 'node'; Rust metrics use 'test' (debug test binary, what CI runs) or 'release' (pnpm bench:check -- --release). Timing budgets are about 4x the worst median and worst max seen in four runs on an Apple M3 Pro, rounded up, so slower CI runners do not flake. Rationale and measured numbers: docs/performance-library-scale.md.",
+  "measuredOn": "2026-12-21, Apple M3 Pro (12 cores, 36 GiB), macOS 27.3, Node 22.22.3, rustc 1.93.0",
+  "metrics": [
+    {
+      "id": "webview.startup.parseAndModel",
+      "label": "Startup, webview: IPC JSON parse + book rows + first Result set",
+      "unit": "ms",
+      "source": "node",
+      "budgets": {
+        "node": {
+          "1000": {
+            "median": 5,
+            "max": 25
+          },
+          "5000": {
+            "median": 30,
+            "max": 60
+          },
+          "20000": {
+            "median": 150,
+            "max": 300
+          }
+        }
+      }
+    },
+    {
+      "id": "webview.startup.firstViewport",
+      "label": "Startup, webview: mount virtualizer + render first viewport",
+      "unit": "ms",
+      "source": "node",
+      "budgets": {
+        "node": {
+          "1000": {
+            "median": 10,
+            "max": 60
+          },
+          "5000": {
+            "median": 10,
+            "max": 50
+          },
+          "20000": {
+            "median": 10,
+            "max": 50
+          }
+        }
+      }
+    },
+    {
+      "id": "webview.filter.keystroke",
+      "label": "Filter/search per keystroke (worst scenario)",
+      "unit": "ms",
+      "source": "node",
+      "budgets": {
+        "node": {
+          "1000": {
+            "median": 0.8,
+            "max": 25
+          },
+          "5000": {
+            "median": 4,
+            "max": 25
+          },
+          "20000": {
+            "median": 15,
+            "max": 30
+          }
+        }
+      }
+    },
+    {
+      "id": "webview.sort.full",
+      "label": "Full re-sort (worst of title/author/year)",
+      "unit": "ms",
+      "source": "node",
+      "budgets": {
+        "node": {
+          "1000": {
+            "median": 2,
+            "max": 25
+          },
+          "5000": {
+            "median": 15,
+            "max": 30
+          },
+          "20000": {
+            "median": 80,
+            "max": 200
+          }
+        }
+      }
+    },
+    {
+      "id": "webview.scroll.frame",
+      "label": "Scroll frame, headless (range + covers + render cards)",
+      "unit": "ms",
+      "source": "node",
+      "budgets": {
+        "node": {
+          "1000": {
+            "median": 12,
+            "max": 25
+          },
+          "5000": {
+            "median": 12,
+            "max": 80
+          },
+          "20000": {
+            "median": 12,
+            "max": 80
+          }
+        }
+      }
+    },
+    {
+      "id": "webview.covers.viewportUpdate",
+      "label": "Cover cache/loader viewport update",
+      "unit": "ms",
+      "source": "node",
+      "budgets": {
+        "node": {
+          "1000": {
+            "median": 0.5,
+            "max": 25
+          },
+          "5000": {
+            "median": 0.5,
+            "max": 25
+          },
+          "20000": {
+            "median": 0.5,
+            "max": 25
+          }
+        }
+      }
+    },
+    {
+      "id": "webview.memory.heapRetained",
+      "label": "Memory: JS heap retained by the Library model",
+      "unit": "MiB",
+      "source": "node",
+      "budgets": {
+        "node": {
+          "1000": {
+            "median": 2,
+            "max": 2
+          },
+          "5000": {
+            "median": 12,
+            "max": 12
+          },
+          "20000": {
+            "median": 40,
+            "max": 40
+          }
+        }
+      }
+    },
+    {
+      "id": "backend.startup.libraryLoad",
+      "label": "Startup, backend: open DB + items + facets + JSON",
+      "unit": "ms",
+      "source": "rust",
+      "budgets": {
+        "test": {
+          "1000": {
+            "median": 120,
+            "max": 250
+          },
+          "5000": {
+            "median": 500,
+            "max": 1000
+          },
+          "20000": {
+            "median": 2000,
+            "max": 4000
+          }
+        },
+        "release": {
+          "1000": {
+            "median": 25,
+            "max": 50
+          },
+          "5000": {
+            "median": 120,
+            "max": 250
+          },
+          "20000": {
+            "median": 500,
+            "max": 1000
+          }
+        }
+      }
+    },
+    {
+      "id": "backend.query.items",
+      "label": "Query: get_library_items_light SQL",
+      "unit": "ms",
+      "source": "rust",
+      "budgets": {
+        "test": {
+          "1000": {
+            "median": 40,
+            "max": 80
+          },
+          "5000": {
+            "median": 200,
+            "max": 400
+          },
+          "20000": {
+            "median": 800,
+            "max": 2000
+          }
+        },
+        "release": {
+          "1000": {
+            "median": 12,
+            "max": 25
+          },
+          "5000": {
+            "median": 60,
+            "max": 120
+          },
+          "20000": {
+            "median": 300,
+            "max": 600
+          }
+        }
+      }
+    },
+    {
+      "id": "backend.query.facets",
+      "label": "Query: get_library_item_facets SQL",
+      "unit": "ms",
+      "source": "rust",
+      "budgets": {
+        "test": {
+          "1000": {
+            "median": 25,
+            "max": 50
+          },
+          "5000": {
+            "median": 150,
+            "max": 300
+          },
+          "20000": {
+            "median": 600,
+            "max": 1200
+          }
+        },
+        "release": {
+          "1000": {
+            "median": 10,
+            "max": 25
+          },
+          "5000": {
+            "median": 50,
+            "max": 100
+          },
+          "20000": {
+            "median": 200,
+            "max": 400
+          }
+        }
+      }
+    },
+    {
+      "id": "backend.covers.request",
+      "label": "Cover load: one stored cover (open + lookup + read)",
+      "unit": "ms",
+      "source": "rust",
+      "budgets": {
+        "test": {
+          "1000": {
+            "median": 2,
+            "max": 25
+          },
+          "5000": {
+            "median": 2,
+            "max": 25
+          },
+          "20000": {
+            "median": 2,
+            "max": 25
+          }
+        },
+        "release": {
+          "1000": {
+            "median": 1,
+            "max": 25
+          },
+          "5000": {
+            "median": 1,
+            "max": 25
+          },
+          "20000": {
+            "median": 1,
+            "max": 25
+          }
+        }
+      }
+    },
+    {
+      "id": "backend.covers.viewport",
+      "label": "Cover load: 60-cover viewport, sequential",
+      "unit": "ms",
+      "source": "rust",
+      "budgets": {
+        "test": {
+          "1000": {
+            "median": 120,
+            "max": 250
+          },
+          "5000": {
+            "median": 120,
+            "max": 250
+          },
+          "20000": {
+            "median": 120,
+            "max": 250
+          }
+        },
+        "release": {
+          "1000": {
+            "median": 60,
+            "max": 120
+          },
+          "5000": {
+            "median": 60,
+            "max": 120
+          },
+          "20000": {
+            "median": 60,
+            "max": 120
+          }
+        }
+      }
+    },
+    {
+      "id": "backend.payload",
+      "label": "IPC payload: items + facets JSON",
+      "unit": "MiB",
+      "source": "rust",
+      "budgets": {
+        "test": {
+          "1000": {
+            "median": 0.6,
+            "max": 0.6
+          },
+          "5000": {
+            "median": 3,
+            "max": 3
+          },
+          "20000": {
+            "median": 12,
+            "max": 12
+          }
+        },
+        "release": {
+          "1000": {
+            "median": 0.6,
+            "max": 0.6
+          },
+          "5000": {
+            "median": 3,
+            "max": 3
+          },
+          "20000": {
+            "median": 12,
+            "max": 12
+          }
+        }
+      }
+    },
+    {
+      "id": "backend.memory.rss",
+      "label": "Memory: backend process RSS after load",
+      "unit": "MiB",
+      "source": "rust",
+      "budgets": {
+        "test": {
+          "1000": {
+            "median": 80,
+            "max": 80
+          },
+          "5000": {
+            "median": 80,
+            "max": 80
+          },
+          "20000": {
+            "median": 512,
+            "max": 512
+          }
+        },
+        "release": {
+          "1000": {
+            "median": 80,
+            "max": 80
+          },
+          "5000": {
+            "median": 80,
+            "max": 80
+          },
+          "20000": {
+            "median": 512,
+            "max": 512
+          }
+        }
+      }
+    },
+    {
+      "id": "startup.headlessTotal",
+      "label": "Startup, headless total (backend + webview)",
+      "unit": "ms",
+      "source": "rust",
+      "budgets": {
+        "test": {
+          "1000": {
+            "median": 120,
+            "max": 250
+          },
+          "5000": {
+            "median": 600,
+            "max": 1200
+          },
+          "20000": {
+            "median": 2500,
+            "max": 5000
+          }
+        },
+        "release": {
+          "1000": {
+            "median": 40,
+            "max": 100
+          },
+          "5000": {
+            "median": 150,
+            "max": 300
+          },
+          "20000": {
+            "median": 800,
+            "max": 1000
+          }
+        }
+      }
+    }
+  ]
+}
