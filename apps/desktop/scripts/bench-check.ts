@@ -21,18 +21,26 @@ import { fileURLToPath } from "node:url";
 import type { MachineInfo } from "./bench/scale";
 
 type Stats = { median: number; p95: number; max: number };
+/** `max` is the worst-case budget; it is compared with the metric's `worst` statistic. */
 type Budget = { median: number; max: number };
+type WorstStatistic = "max" | "p95";
 type Unit = "ms" | "MiB";
 type MetricDefinition = {
   id: string;
   label: string;
   unit: Unit;
   source: "node" | "rust";
+  /**
+   * Statistic compared with the `max` budget. Defaults to "max" (the single
+   * slowest sample). "p95" is for many-sample metrics where one GC window
+   * should not decide the result (see docs/performance-library-scale.md).
+   */
+  worst?: WorstStatistic;
   /** Keyed by profile ("node", "test" or "release"), then by library size. */
   budgets: Record<string, Record<string, Budget>>;
 };
 type BudgetFile = { metrics: MetricDefinition[] };
-type Observation = { metric: string; size: number; median: number; max: number };
+type Observation = { metric: string; size: number; median: number; p95: number; max: number };
 
 type NodeReport = {
   machine: MachineInfo;
@@ -180,20 +188,21 @@ const SORT_SCENARIOS = ["sort title A–Z (all books)", "sort author A–Z (all 
 const MiB = 1024 * 1024;
 
 /** The worst scenario of a group: highest median and highest max. */
-function worstOf(report: NodeReport, size: number, names: string[]): { median: number; max: number } {
+function worstOf(report: NodeReport, size: number, names: string[]): Stats {
   const rows = report.results.filter((row) => row.size === size && names.includes(row.scenario));
   if (!rows.length) throw new Error(`no ${names[0]} results for ${size}`);
   return {
     median: Math.max(...rows.map((row) => row.median)),
+    p95: Math.max(...rows.map((row) => row.p95)),
     max: Math.max(...rows.map((row) => row.max)),
   };
 }
 
 function observations(node: NodeReport, rust: RustReport | null, sizes: number[]): Observation[] {
   const list: Observation[] = [];
-  const push = (metric: string, size: number, value: { median: number; max: number }) =>
-    list.push({ metric, size, median: value.median, max: value.max });
-  const single = (value: number) => ({ median: value, max: value });
+  const push = (metric: string, size: number, value: Stats) =>
+    list.push({ metric, size, median: value.median, p95: value.p95, max: value.max });
+  const single = (value: number): Stats => ({ median: value, p95: value, max: value });
 
   for (const size of sizes) {
     const startup = node.startup.find((entry) => entry.size === size);
@@ -220,6 +229,7 @@ function observations(node: NodeReport, rust: RustReport | null, sizes: number[]
     if (backend.rssAfterLoadBytes !== null) push("backend.memory.rss", size, single(backend.rssAfterLoadBytes / MiB));
     push("startup.headlessTotal", size, {
       median: backend.libraryLoad.median + startup.parseAndModel.median + startup.firstViewport.median,
+      p95: backend.libraryLoad.p95 + startup.parseAndModel.p95 + startup.firstViewport.p95,
       max: backend.libraryLoad.max + startup.parseAndModel.max + startup.firstViewport.max,
     });
   }
@@ -243,17 +253,28 @@ function main() {
   const observed = observations(node, rust, args.sizes);
   const machine = { ...node.machine, rustc: rustcVersion(), rustProfile: rust ? rust.profile : "skipped" };
 
-  type Row = Observation & { label: string; unit: Unit; budget: Budget | null; status: "ok" | "OVER" | "no budget" };
+  type Row = Observation & {
+    label: string;
+    unit: Unit;
+    worstStatistic: WorstStatistic;
+    worst: number;
+    budget: Budget | null;
+    status: "ok" | "OVER" | "no budget";
+  };
   const rows: Row[] = observed.map((entry) => {
     const definition = budgetFile.metrics.find((metric) => metric.id === entry.metric);
     if (!definition) throw new Error(`metric ${entry.metric} has no definition in ${args.budgets}`);
     const profile = definition.source === "node" ? "node" : rustProfile;
     const budget = definition.budgets[profile]?.[String(entry.size)] ?? null;
-    const over = budget !== null && (entry.median > budget.median || entry.max > budget.max);
+    const worstStatistic = definition.worst ?? "max";
+    const worst = worstStatistic === "p95" ? entry.p95 : entry.max;
+    const over = budget !== null && (entry.median > budget.median || worst > budget.max);
     return {
       ...entry,
       label: definition.label,
       unit: definition.unit,
+      worstStatistic,
+      worst,
       budget,
       status: budget === null ? "no budget" : over ? "OVER" : "ok",
     };
@@ -267,14 +288,19 @@ function main() {
   );
   const width = Math.max(...rows.map((row) => row.label.length));
   const num = (value: number) => value.toFixed(2).padStart(8);
-  console.log(`${"metric".padEnd(width)} |   size | ${"median".padStart(8)} | ${"max".padStart(8)} | budget median / max   | status`);
-  console.log(`${"-".repeat(width)}-|--------|----------|----------|-----------------------|-------`);
+  console.log(
+    `${"metric".padEnd(width)} |   size | ${"median".padStart(8)} | ${"p95".padStart(8)} | ${"max".padStart(8)} | budget median / worst       | status`,
+  );
+  console.log(`${"-".repeat(width)}-|--------|----------|----------|----------|-----------------------------|-------`);
   for (const row of rows) {
-    const budget = row.budget ? `${num(row.budget.median)} / ${num(row.budget.max)}` : "".padEnd(19);
+    const budget = row.budget
+      ? `${num(row.budget.median)} / ${num(row.budget.max)} ${row.worstStatistic.padEnd(3)}`
+      : "".padEnd(23);
     console.log(
-      `${row.label.padEnd(width)} | ${String(row.size).padStart(6)} | ${num(row.median)} | ${num(row.max)} | ${budget} ${row.unit.padEnd(3)}| ${row.status}`,
+      `${row.label.padEnd(width)} | ${String(row.size).padStart(6)} | ${num(row.median)} | ${num(row.p95)} | ${num(row.max)} | ${budget} ${row.unit.padEnd(3)}| ${row.status}`,
     );
   }
+  console.log("Worst case is the max, or the p95 where the budget column says p95.");
 
   if (args.jsonOut) {
     writeFileSync(args.jsonOut, JSON.stringify({ machine, iterations: args.iterations, rows, node, rust }, null, 2));
@@ -286,7 +312,7 @@ function main() {
     console.error(`\n${over.length} budget(s) exceeded:`);
     for (const row of over) {
       console.error(
-        `  ${row.label} at ${row.size}: median ${row.median.toFixed(2)} (budget ${row.budget?.median}), max ${row.max.toFixed(2)} (budget ${row.budget?.max}) ${row.unit}`,
+        `  ${row.label} at ${row.size}: median ${row.median.toFixed(2)} (budget ${row.budget?.median}), ${row.worstStatistic} ${row.worst.toFixed(2)} (budget ${row.budget?.max}) ${row.unit}`,
       );
     }
     console.error("See docs/performance-library-scale.md before raising a budget.");
