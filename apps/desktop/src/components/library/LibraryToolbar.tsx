@@ -53,7 +53,7 @@ export function LibraryToolbar({
 
     return (
         <div className="sticky top-0 z-10 flex flex-col gap-2 bg-app-bg/95 py-2 backdrop-blur-sm transition-all border-b border-transparent">
-            <div className="flex items-center gap-2 px-1">
+            <div className="flex flex-wrap items-center gap-2 px-1">
 
                 <div className="relative w-48 flex-none">
                     <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-app-ink-muted" />
@@ -157,27 +157,28 @@ export function LibraryToolbar({
                     </select>
                 </div>
 
-                <div className="ml-auto" />
-                {savedViewsMenu}
+                <div className="ml-auto flex items-center gap-2">
+                    {savedViewsMenu}
 
-                {/* Batch Edit Toggle */}
-                <button
-                    type="button"
-                    onClick={() => setBatchPanelOpen((current) => !current)}
-                    className={cn(
-                        "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[11px] font-medium transition-colors",
-                        batchPanelOpen
-                            ? "border-[var(--app-accent)] bg-app-accent/10 text-app-accent-strong"
-                            : "border-[var(--app-border-soft)] bg-app-surface text-app-ink-muted hover:text-app-ink hover:border-[var(--app-border)]"
-                    )}
-                >
-                    {t("library.batchEdit")}
-                    {selectedBatchCount > 0 && (
-                        <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-app-accent text-[9px] font-bold text-white px-1">
-                            {selectedBatchCount}
-                        </span>
-                    )}
-                </button>
+                    {/* Batch Edit Toggle */}
+                    <button
+                        type="button"
+                        onClick={() => setBatchPanelOpen((current) => !current)}
+                        className={cn(
+                            "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[11px] font-medium transition-colors",
+                            batchPanelOpen
+                                ? "border-[var(--app-accent)] bg-app-accent/10 text-app-accent-strong"
+                                : "border-[var(--app-border-soft)] bg-app-surface text-app-ink-muted hover:text-app-ink hover:border-[var(--app-border)]"
+                        )}
+                    >
+                        {t("library.batchEdit")}
+                        {selectedBatchCount > 0 && (
+                            <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-app-accent text-[9px] font-bold text-white px-1">
+                                {selectedBatchCount}
+                            </span>
+                        )}
+                    </button>
+                </div>
             </div>
 
             {tags.length > 0 && (
