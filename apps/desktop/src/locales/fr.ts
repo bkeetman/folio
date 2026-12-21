@@ -46,6 +46,12 @@ export const frTranslation = {
       duplicates: { title: "Doublons", subtitle: "Resoudre les doublons detectes." },
       fix: { title: "Corriger les metadonnees", subtitle: "Choisir la meilleure correspondance." },
       changes: { title: "Modifications de fichiers", subtitle: "Verifier et appliquer les modifications." },
+      authors: { title: "Auteurs", subtitle: "Parcourez les personnes derriere vos livres." },
+      series: { title: "Series", subtitle: "Suivez chaque serie dans l'ordre de lecture." },
+      categories: { title: "Categories", subtitle: "Explorez votre bibliotheque par sujet." },
+      ereader: { title: "Liseuse", subtitle: "Comparez votre appareil avec la bibliotheque et synchronisez les livres." },
+      organize: { title: "Organisateur", subtitle: "Renommez et deplacez les fichiers selon leurs metadonnees." },
+      missingFiles: { title: "Fichiers absents", subtitle: "Livres de votre bibliotheque dont le fichier n'existe plus." },
     },
   },
   sidebar: {

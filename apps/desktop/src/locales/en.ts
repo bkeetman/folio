@@ -42,6 +42,12 @@ export const enTranslation = {
           fix: { title: "Fix Metadata", subtitle: "Choose the best metadata match." },
           changes: { title: "File Changes", subtitle: "Review and apply planned file updates." },
           import: { title: "Import Books", subtitle: "Select files or folders to add books." },
+          authors: { title: "Authors", subtitle: "Browse the people behind your books." },
+          series: { title: "Series", subtitle: "Follow every series in reading order." },
+          categories: { title: "Categories", subtitle: "Explore your library by subject." },
+          ereader: { title: "eReader", subtitle: "Compare your device with the library and sync books." },
+          organize: { title: "Organizer", subtitle: "Rename and move files based on their metadata." },
+          missingFiles: { title: "Missing Files", subtitle: "Books in your library whose file no longer exists." },
         },
       },
       sidebar: {

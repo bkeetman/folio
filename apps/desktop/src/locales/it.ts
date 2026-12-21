@@ -46,6 +46,12 @@ export const itTranslation = {
       duplicates: { title: "Duplicati", subtitle: "Risolvi i duplicati rilevati." },
       fix: { title: "Correggi metadati", subtitle: "Scegli la corrispondenza migliore." },
       changes: { title: "Modifiche file", subtitle: "Rivedi e applica le modifiche pianificate." },
+      authors: { title: "Autori", subtitle: "Scopri le persone dietro i tuoi libri." },
+      series: { title: "Serie", subtitle: "Segui ogni serie in ordine di lettura." },
+      categories: { title: "Categorie", subtitle: "Esplora la tua libreria per argomento." },
+      ereader: { title: "eReader", subtitle: "Confronta il dispositivo con la libreria e sincronizza i libri." },
+      organize: { title: "Organizzatore", subtitle: "Rinomina e sposta i file in base ai metadati." },
+      missingFiles: { title: "File mancanti", subtitle: "Libri della libreria il cui file non esiste piu." },
     },
   },
   sidebar: {

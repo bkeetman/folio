@@ -42,6 +42,12 @@ export const nlTranslation = {
           fix: { title: "Metadata Herstellen", subtitle: "Kies de beste metadata-match." },
           changes: { title: "Bestandswijzigingen", subtitle: "Controleer en voer geplande wijzigingen uit." },
           import: { title: "Boeken importeren", subtitle: "Selecteer bestanden of mappen om boeken toe te voegen." },
+          authors: { title: "Auteurs", subtitle: "Blader door de mensen achter je boeken." },
+          series: { title: "Series", subtitle: "Volg elke serie in leesvolgorde." },
+          categories: { title: "Categorieen", subtitle: "Verken je bibliotheek per onderwerp." },
+          ereader: { title: "eReader", subtitle: "Vergelijk je apparaat met de bibliotheek en synchroniseer boeken." },
+          organize: { title: "Organizer", subtitle: "Hernoem en verplaats bestanden op basis van hun metadata." },
+          missingFiles: { title: "Missende bestanden", subtitle: "Boeken in je bibliotheek waarvan het bestand niet meer bestaat." },
         },
       },
       sidebar: {

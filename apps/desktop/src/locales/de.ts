@@ -46,6 +46,12 @@ export const deTranslation = {
       duplicates: { title: "Duplikate", subtitle: "Erkannte Duplikate auflosen." },
       fix: { title: "Metadaten korrigieren", subtitle: "Beste Metadatenzuordnung auswahlen." },
       changes: { title: "Dateianderungen", subtitle: "Geplante Dateianderungen prufen und anwenden." },
+      authors: { title: "Autoren", subtitle: "Entdecke die Menschen hinter deinen Buchern." },
+      series: { title: "Serien", subtitle: "Folge jeder Serie in Lesereihenfolge." },
+      categories: { title: "Kategorien", subtitle: "Erkunde deine Bibliothek nach Themen." },
+      ereader: { title: "eReader", subtitle: "Gleiche dein Gerat mit der Bibliothek ab und synchronisiere Bucher." },
+      organize: { title: "Organisieren", subtitle: "Dateien anhand ihrer Metadaten umbenennen und verschieben." },
+      missingFiles: { title: "Fehlende Dateien", subtitle: "Bucher in deiner Bibliothek, deren Datei nicht mehr existiert." },
     },
   },
   sidebar: {

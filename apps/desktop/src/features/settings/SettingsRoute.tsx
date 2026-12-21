@@ -57,11 +57,6 @@ export function SettingsRoute({ feature }: SettingsRouteProps) {
 
   return (
     <section className="flex-1 px-6 py-6">
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold text-app-ink">{t("settings.title")}</h1>
-        <p className="text-sm text-app-ink-muted">{t("settings.subtitle")}</p>
-      </div>
-
       <div className="mb-4 rounded-xl border border-app-border bg-white p-5 shadow-sm">
         <div className="grid gap-4 md:grid-cols-2">
           <div className="flex flex-col gap-2">
