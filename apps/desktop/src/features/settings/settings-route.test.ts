@@ -51,7 +51,8 @@ before(async () => {
 
 test("renders from its own feature without the shell", () => {
   const html = render();
-  match(html, new RegExp(escape(t("settings.title"))));
+  // The title lives in the top toolbar (sections/route-header.ts), not in the route.
+  doesNotMatch(html, /<h1/);
   match(html, /value="\/tmp\/fixture-library"/);
   match(html, /<option value="dark" selected="">/);
   for (const source of DEFAULT_METADATA_SOURCES) {

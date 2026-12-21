@@ -18,6 +18,7 @@
     "test:ereader": "pnpm --filter desktop test:ereader",
     "test:operations": "pnpm --filter desktop test:operations",
     "test:organizer-settings": "pnpm --filter desktop test:organizer-settings",
+    "test:toolbar": "pnpm --filter desktop test:toolbar",
     "bench:library": "pnpm --filter desktop bench:library",
     "bench:check": "pnpm --filter desktop bench:check"
   },

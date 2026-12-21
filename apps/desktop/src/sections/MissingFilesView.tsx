@@ -20,11 +20,7 @@ export function MissingFilesView({ items, onRelink, onRemove, onRemoveAll, onRes
       <div className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold text-app-ink">Missing Files</h1>
-            <p className="text-sm text-app-ink-muted">
-              These items are in your library but the file path no longer exists.
-            </p>
-            <p className="text-xs text-app-ink-muted mt-1">
+            <p className="text-xs text-app-ink-muted">
               Actions on this page are applied immediately and do not appear in Changes.
             </p>
             {libraryRoot ? (

@@ -50,6 +50,7 @@
 - Platform adapter tests: `pnpm -C apps/desktop test:platform`.
 - Changes model tests: `pnpm -C apps/desktop test:changes`.
 - eReader route tests (state model, controller, route render): `pnpm test:ereader`. Single test: `pnpm -C apps/desktop exec tsx --tsconfig tsconfig.app.json --test src/features/ereader/<name>.test.ts` (`ereader-model`, `ereader-controller`, `ereader-route`); `--tsconfig tsconfig.app.json` gives tsx the automatic JSX runtime for the imported route components.
+- Route-aware toolbar tests (issue #17: every route titled, Books-only search and Covers/Details controls, focus order equals visual order): `pnpm test:toolbar`. Single test: `pnpm -C apps/desktop exec tsx --tsconfig tsconfig.app.json --test src/sections/route-toolbar.test.ts`.
 - Background operation model tests: `pnpm -C apps/desktop test:operations`.
 - Library route model tests: `pnpm -C apps/desktop test:library`.
 - Organizer and Settings route tests (route render without the shell, outcome messages, Library preferences mapping): `pnpm test:organizer-settings`. Single test: `pnpm -C apps/desktop exec tsx --tsconfig tsconfig.app.json --test src/features/organizer/organizer-route.test.ts` (or `src/features/settings/settings-route.test.ts`, `src/preferences/library-preferences.test.ts`). Preference ownership: `docs/preferences-ownership.md`.

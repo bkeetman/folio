@@ -29,13 +29,6 @@ export function OrganizerRoute({ feature }: OrganizerRouteProps) {
     const progressPercent = organizeProgressPercent(organizeProgress);
     return (
         <div className="flex flex-col gap-6 p-6">
-            <div className="flex flex-col gap-2">
-                <h1 className="text-2xl font-bold text-app-ink">Organizer</h1>
-                <p className="text-sm text-app-ink-muted max-w-2xl">
-                    Automatically rename and move files based on their metadata. Use the template below to define your folder structure.
-                </p>
-            </div>
-
             <div className="flex flex-col gap-4 rounded-xl border border-[var(--app-border-soft)] bg-[var(--app-panel)]/40 p-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="flex flex-col gap-2">

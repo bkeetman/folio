@@ -46,6 +46,12 @@ export const ptTranslation = {
       duplicates: { title: "Duplicados", subtitle: "Resolver duplicados detectados." },
       fix: { title: "Corrigir metadados", subtitle: "Escolha a melhor correspondencia." },
       changes: { title: "Alteracoes de arquivo", subtitle: "Revise e aplique alteracoes planejadas." },
+      authors: { title: "Autores", subtitle: "Explore as pessoas por tras dos seus livros." },
+      series: { title: "Series", subtitle: "Acompanhe cada serie na ordem de leitura." },
+      categories: { title: "Categorias", subtitle: "Explore sua biblioteca por assunto." },
+      ereader: { title: "eReader", subtitle: "Compare seu dispositivo com a biblioteca e sincronize livros." },
+      organize: { title: "Organizador", subtitle: "Renomeie e mova arquivos com base nos metadados." },
+      missingFiles: { title: "Arquivos ausentes", subtitle: "Livros da biblioteca cujo arquivo nao existe mais." },
     },
   },
   sidebar: {
