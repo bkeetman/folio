@@ -399,8 +399,19 @@ function App() {
 
   useEffect(() => {
     if (!isDesktop) return;
-    void refreshTags();
-  }, [isDesktop, refreshTags]);
+    let active = true;
+    invoke<Tag[]>("list_tags").then(
+      (result) => {
+        if (active) setTags(result);
+      },
+      () => {
+        if (active) setTags([]);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [isDesktop]);
 
   const handleCreateTag = useCallback(async () => {
     const name = newTagName.trim();
@@ -688,10 +699,18 @@ function App() {
     await refreshPendingChanges();
   }, [refreshLibrary, refreshPendingChanges]);
 
+  // Reset the editable query when its source changes, before rendering children.
+  const editMatchSource = view === "edit" && selectedItemId
+    ? JSON.stringify([selectedItemId, selectedItem?.title ?? ""])
+    : null;
+  const [previousEditMatchSource, setPreviousEditMatchSource] = useState(editMatchSource);
+  if (previousEditMatchSource !== editMatchSource) {
+    setPreviousEditMatchSource(editMatchSource);
+    if (editMatchSource !== null) setEditMatchQuery(selectedItem?.title ?? "");
+  }
+
   useEffect(() => {
-    if (view !== "edit") return;
-    if (!selectedItemId) return;
-    setEditMatchQuery(selectedItem?.title ?? "");
+    if (view !== "edit" || !selectedItemId) return;
     void loadEditMatchCandidates(selectedItemId);
   }, [view, selectedItemId, selectedItem?.title, loadEditMatchCandidates]);
 
@@ -756,18 +775,14 @@ function App() {
     };
   }, []);
 
-  useEffect(() => {
-    if (pendingView === view) {
-      setPendingView(null);
-    }
-  }, [pendingView, view]);
+  if (pendingView === view) {
+    setPendingView(null);
+  }
 
-  useEffect(() => {
-    // Safety net: prevent ending up on Edit without a selected item (blank content state).
-    if (view === "edit" && !selectedItemId) {
-      setView("library-books");
-    }
-  }, [view, selectedItemId]);
+  // Resolve invalid navigation before rendering a blank Edit route.
+  if (view === "edit" && !selectedItemId) {
+    setView("library-books");
+  }
 
   useEffect(() => {
     if (typeof window === "undefined") return;
