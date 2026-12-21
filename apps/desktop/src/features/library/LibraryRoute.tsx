@@ -4,10 +4,19 @@ import type {
   LibraryItem,
   View,
 } from "../../types/library";
+import { SavedViewsMenu } from "../../components/library/SavedViewsMenu";
 import { AuthorsView } from "../../sections/AuthorsView";
 import { CategoriesView } from "../../sections/CategoriesView";
 import { LibraryView } from "../../sections/LibraryView";
 import { SeriesView } from "../../sections/SeriesView";
+import {
+  clearLibraryFilters,
+  describeActiveLibraryFilters,
+  removeActiveLibraryFilter,
+} from "./active-filters";
+import type { LibraryFilterCriteria } from "./library-model";
+import { matchesSavedView, type SavedLibraryView, type SavedViewSnapshot } from "./saved-views";
+import { useSavedLibraryViews } from "./useSavedLibraryViews";
 import type { LibraryFeature } from "./useLibraryFeature";
 import { useLibraryRouteState } from "./useLibraryRouteState";
 
@@ -42,6 +51,10 @@ export function LibraryRoute({
   scrollContainerRef,
   enrichingItems,
 }: LibraryRouteProps) {
+  // Drilling into one author, series or category from an overview route starts
+  // a fresh discovery context; plain navigation away and back keeps it.
+  const startDrilldown = () => feature.workspace.dispatch({ type: "startDrilldown" });
+
   if (view === "library" || view === "library-books") {
     if (!libraryReady) {
       return (
@@ -74,7 +87,10 @@ export function LibraryRoute({
         authors={feature.uniqueAuthors}
         selectedAuthorNames={feature.selectedAuthorNames}
         setSelectedItemId={feature.setSelectedItemId}
-        setSelectedAuthorNames={feature.setSelectedAuthorNames}
+        setSelectedAuthorNames={(value) => {
+          startDrilldown();
+          feature.setSelectedAuthorNames(value);
+        }}
         setSelectedGenres={feature.setSelectedGenres}
         setView={setView}
       />
@@ -86,7 +102,10 @@ export function LibraryRoute({
       <SeriesView
         series={feature.uniqueSeries}
         books={feature.allBooks}
-        setSelectedSeries={feature.setSelectedSeries}
+        setSelectedSeries={(value) => {
+          startDrilldown();
+          feature.setSelectedSeries(value);
+        }}
         setSelectedGenres={feature.setSelectedGenres}
         setView={setView}
         onSelectBook={(bookId) => {
@@ -101,7 +120,10 @@ export function LibraryRoute({
     return (
       <CategoriesView
         categories={feature.uniqueCategories}
-        setSelectedGenres={feature.setSelectedGenres}
+        setSelectedGenres={(value) => {
+          startDrilldown();
+          feature.setSelectedGenres(value);
+        }}
         setView={setView}
       />
     );
@@ -128,12 +150,67 @@ function LibraryBooksRoute({
   enrichingItems,
 }: LibraryBooksRouteProps) {
   const route = useLibraryRouteState({
+    workspace: feature.workspace,
     allBooks: feature.allBooks,
     selectedAuthorNames: feature.selectedAuthorNames,
     selectedSeries: feature.selectedSeries,
     selectedGenres: feature.selectedGenres,
   });
   const clearRouteSelection = () => route.clearSelection();
+  const criteria: LibraryFilterCriteria = {
+    format: route.libraryFormat,
+    status: route.libraryStatus,
+    query: route.queryInput,
+    selectedTagIds: route.selectedTagIds,
+    selectedAuthorNames: feature.selectedAuthorNames,
+    selectedSeries: feature.selectedSeries,
+    selectedGenres: feature.selectedGenres,
+  };
+  const savedViews = useSavedLibraryViews();
+  const snapshot: SavedViewSnapshot = {
+    query: criteria.query,
+    format: criteria.format,
+    status: criteria.status,
+    tagIds: criteria.selectedTagIds,
+    authors: criteria.selectedAuthorNames,
+    series: criteria.selectedSeries,
+    categories: criteria.selectedGenres,
+    grid: route.grid,
+    sort: route.librarySort,
+  };
+  const activeViewId =
+    savedViews.views.find((view) => matchesSavedView(view, snapshot))?.id ?? null;
+  const applySavedView = (view: SavedLibraryView) => {
+    const knownTagIds = new Set(feature.tags.map((tag) => tag.id));
+    feature.workspace.dispatch({
+      type: "applyView",
+      view: {
+        queryInput: view.query,
+        format: view.format,
+        status: view.status,
+        // Tags deleted since the view was saved are dropped rather than
+        // silently producing an empty result set.
+        selectedTagIds: view.tagIds.filter((tagId) => knownTagIds.has(tagId)),
+        grid: view.grid,
+        sort: view.sort,
+      },
+    });
+    feature.setSelectedAuthorNames(view.authors);
+    feature.setSelectedSeries(view.series);
+    feature.setSelectedGenres(view.categories);
+  };
+  const applyCriteria = (next: LibraryFilterCriteria) => {
+    clearRouteSelection();
+    if (next.query !== criteria.query) route.setQueryInput(next.query);
+    if (next.format !== criteria.format) route.setLibraryFormat(next.format);
+    if (next.status !== criteria.status) route.setLibraryStatus(next.status);
+    if (next.selectedTagIds !== criteria.selectedTagIds) route.setSelectedTagIds(next.selectedTagIds);
+    if (next.selectedAuthorNames !== criteria.selectedAuthorNames) {
+      feature.setSelectedAuthorNames(next.selectedAuthorNames);
+    }
+    if (next.selectedSeries !== criteria.selectedSeries) feature.setSelectedSeries(next.selectedSeries);
+    if (next.selectedGenres !== criteria.selectedGenres) feature.setSelectedGenres(next.selectedGenres);
+  };
 
   return (
     <LibraryView
@@ -154,8 +231,10 @@ function LibraryBooksRoute({
       }}
       query={route.queryInput}
       setQuery={route.setQueryInput}
-      libraryFilter={route.libraryFilter}
-      setLibraryFilter={route.setLibraryFilter}
+      libraryFormat={route.libraryFormat}
+      setLibraryFormat={route.setLibraryFormat}
+      libraryStatus={route.libraryStatus}
+      setLibraryStatus={route.setLibraryStatus}
       librarySort={route.librarySort}
       setLibrarySort={route.setLibrarySort}
       tags={feature.tags}
@@ -167,21 +246,22 @@ function LibraryBooksRoute({
       clearCoverOverride={clearCoverOverride}
       onVisibleItemIdsChange={onVisibleItemIdsChange}
       scrollContainerRef={scrollContainerRef}
-      selectedAuthorNames={feature.selectedAuthorNames}
-      setSelectedAuthorNames={(value) => {
-        clearRouteSelection();
-        feature.setSelectedAuthorNames(value);
-      }}
-      selectedSeries={feature.selectedSeries}
-      setSelectedSeries={(value) => {
-        clearRouteSelection();
-        feature.setSelectedSeries(value);
-      }}
-      selectedGenres={feature.selectedGenres}
-      setSelectedGenres={(value) => {
-        clearRouteSelection();
-        feature.setSelectedGenres(value);
-      }}
+      activeFilters={describeActiveLibraryFilters(criteria)}
+      totalBookCount={feature.allBooks.length}
+      onRemoveFilter={(filter) => applyCriteria(removeActiveLibraryFilter(criteria, filter))}
+      onClearFilters={() => applyCriteria(clearLibraryFilters())}
+      savedViewsMenu={
+        <SavedViewsMenu
+          views={savedViews.views}
+          activeViewId={activeViewId}
+          issue={savedViews.issue}
+          saveFailed={savedViews.saveFailed}
+          onApply={applySavedView}
+          onSave={(name) => savedViews.save(name, snapshot)}
+          onRename={savedViews.rename}
+          onDelete={savedViews.remove}
+        />
+      }
       enrichingItems={enrichingItems}
     />
   );

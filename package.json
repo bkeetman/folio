@@ -13,7 +13,8 @@
     "test:library": "pnpm --filter desktop test:library",
     "test:platform": "pnpm --filter desktop test:platform",
     "test:changes": "pnpm --filter desktop test:changes",
-    "test:operations": "pnpm --filter desktop test:operations"
+    "test:operations": "pnpm --filter desktop test:operations",
+    "bench:library": "pnpm --filter desktop bench:library"
   },
   "packageManager": "pnpm@10.28.2"
 }

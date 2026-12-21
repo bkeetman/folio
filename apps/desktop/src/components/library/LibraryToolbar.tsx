@@ -1,16 +1,22 @@
 import { Grip, List, Search } from "lucide-react";
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { getTagColorClass } from "../../lib/tagColors";
 import { cn } from "../../lib/utils";
-import type { LibraryFilter, LibrarySort, Tag } from "../../types/library";
+import type { LibraryFormatFilter, LibrarySort, LibraryStatusFilter, Tag } from "../../types/library";
+import {
+    readLibraryFormatFilter,
+    readLibraryStatusFilter,
+} from "../../features/library/library-model";
 import { Input } from "../ui";
 
 type LibraryToolbarProps = {
     query: string;
     setQuery: (value: string) => void;
-    libraryFilter: LibraryFilter;
-    setLibraryFilter: Dispatch<SetStateAction<LibraryFilter>>;
+    libraryFormat: LibraryFormatFilter;
+    setLibraryFormat: Dispatch<SetStateAction<LibraryFormatFilter>>;
+    libraryStatus: LibraryStatusFilter;
+    setLibraryStatus: Dispatch<SetStateAction<LibraryStatusFilter>>;
     librarySort: LibrarySort;
     setLibrarySort: Dispatch<SetStateAction<LibrarySort>>;
     tags: Tag[];
@@ -21,13 +27,16 @@ type LibraryToolbarProps = {
     selectedBatchCount: number;
     grid: boolean;
     setGrid: Dispatch<SetStateAction<boolean>>;
+    savedViewsMenu?: ReactNode;
 };
 
 export function LibraryToolbar({
     query,
     setQuery,
-    libraryFilter,
-    setLibraryFilter,
+    libraryFormat,
+    setLibraryFormat,
+    libraryStatus,
+    setLibraryStatus,
     librarySort,
     setLibrarySort,
     tags,
@@ -38,19 +47,22 @@ export function LibraryToolbar({
     selectedBatchCount,
     grid,
     setGrid,
+    savedViewsMenu,
 }: LibraryToolbarProps) {
     const { t } = useTranslation();
 
     return (
         <div className="sticky top-0 z-10 flex flex-col gap-2 bg-app-bg/95 py-2 backdrop-blur-sm transition-all border-b border-transparent">
-            <div className="flex items-center gap-2 px-1">
+            <div className="flex flex-wrap items-center gap-2 px-1">
 
                 <div className="relative w-48 flex-none">
                     <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-app-ink-muted" />
                     <Input
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
-                        placeholder={t("topbar.searchPlaceholder")}
+                        placeholder={t("library.searchPlaceholder")}
+                        title={t("library.searchFieldsHint")}
+                        aria-label={t("library.searchFieldsHint")}
                         className="h-8 pl-8"
                     />
                 </div>
@@ -90,9 +102,13 @@ export function LibraryToolbar({
                 {/* Format Filter Group */}
                 <div className="flex h-8 items-center rounded-lg border border-[var(--app-border-muted)] bg-app-surface p-1">
                     <select
-                        value={["all", "epub", "pdf", "mobi"].includes(libraryFilter) ? libraryFilter : "all"}
-                        onChange={(e) => setLibraryFilter(e.target.value as LibraryFilter)}
-                        className="h-full bg-transparent text-[11px] font-medium text-app-ink focus:outline-none cursor-pointer px-1"
+                        aria-label={t("library.formatFilterLabel")}
+                        value={libraryFormat}
+                        onChange={(e) => setLibraryFormat(readLibraryFormatFilter(e.target.value))}
+                        className={cn(
+                            "h-full bg-transparent text-[11px] font-medium focus:outline-none cursor-pointer px-1",
+                            libraryFormat !== "all" ? "text-app-accent-strong" : "text-app-ink"
+                        )}
                     >
                         <option value="all">{t("library.allFormats")}</option>
                         <option value="epub">{t("library.epub")}</option>
@@ -104,22 +120,15 @@ export function LibraryToolbar({
                 {/* Status Filter Group */}
                 <div className="flex h-8 items-center rounded-lg border border-[var(--app-border-muted)] bg-app-surface p-1">
                     <select
-                        value={["needs-metadata", "tagged", "categorized"].includes(libraryFilter) ? libraryFilter : "all"} // This logic is imperfect combined with above, but works for the discrete modes
-                        onChange={(e) => {
-                            if (e.target.value === "status-all") {
-                                if (["needs-metadata", "tagged", "categorized"].includes(libraryFilter)) {
-                                    setLibraryFilter("all");
-                                }
-                            } else {
-                                setLibraryFilter(e.target.value as LibraryFilter)
-                            }
-                        }}
+                        aria-label={t("library.statusFilterLabel")}
+                        value={libraryStatus}
+                        onChange={(e) => setLibraryStatus(readLibraryStatusFilter(e.target.value))}
                         className={cn(
                             "h-full bg-transparent text-[11px] font-medium focus:outline-none cursor-pointer px-1",
-                            ["needs-metadata", "tagged", "categorized"].includes(libraryFilter) ? "text-app-accent-strong" : "text-app-ink"
+                            libraryStatus !== "all" ? "text-app-accent-strong" : "text-app-ink"
                         )}
                     >
-                        <option value="status-all">{t("library.allStatus")}</option>
+                        <option value="all">{t("library.allStatus")}</option>
                         <option value="needs-metadata">{t("library.missingMetadata")}</option>
                         <option value="tagged">{t("library.tagged")}</option>
                         <option value="categorized">{t("library.categorized")}</option>
@@ -148,30 +157,40 @@ export function LibraryToolbar({
                     </select>
                 </div>
 
-                {/* Batch Edit Toggle */}
-                <button
-                    type="button"
-                    onClick={() => setBatchPanelOpen((current) => !current)}
-                    className={cn(
-                        "ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[11px] font-medium transition-colors",
-                        batchPanelOpen
-                            ? "border-[var(--app-accent)] bg-app-accent/10 text-app-accent-strong"
-                            : "border-[var(--app-border-soft)] bg-app-surface text-app-ink-muted hover:text-app-ink hover:border-[var(--app-border)]"
-                    )}
-                >
-                    {t("library.batchEdit")}
-                    {selectedBatchCount > 0 && (
-                        <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-app-accent text-[9px] font-bold text-white px-1">
-                            {selectedBatchCount}
-                        </span>
-                    )}
-                </button>
+                <div className="ml-auto flex items-center gap-2">
+                    {savedViewsMenu}
+
+                    {/* Batch Edit Toggle */}
+                    <button
+                        type="button"
+                        onClick={() => setBatchPanelOpen((current) => !current)}
+                        className={cn(
+                            "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[11px] font-medium transition-colors",
+                            batchPanelOpen
+                                ? "border-[var(--app-accent)] bg-app-accent/10 text-app-accent-strong"
+                                : "border-[var(--app-border-soft)] bg-app-surface text-app-ink-muted hover:text-app-ink hover:border-[var(--app-border)]"
+                        )}
+                    >
+                        {t("library.batchEdit")}
+                        {selectedBatchCount > 0 && (
+                            <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-app-accent text-[9px] font-bold text-white px-1">
+                                {selectedBatchCount}
+                            </span>
+                        )}
+                    </button>
+                </div>
             </div>
 
             {tags.length > 0 && (
                 <div className="flex items-center gap-1.5 ml-1 overflow-x-auto no-scrollbar py-1 px-1">
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-app-ink-muted/50 select-none flex-none">
+                    <span
+                        className="text-[10px] uppercase font-bold tracking-wider text-app-ink-muted/50 select-none flex-none"
+                        title={t("library.tagsMatchAllHint")}
+                    >
                         {t("sidebar.tags")}
+                    </span>
+                    <span className="text-[10px] text-app-ink-muted/70 select-none flex-none">
+                        {t("library.tagsMatchAll")}
                     </span>
                     <button
                         className={cn(
@@ -195,6 +214,7 @@ export function LibraryToolbar({
                                         ? getTagColorClass(tag.color)
                                         : "border-transparent bg-app-surface text-app-ink-muted hover:bg-app-surface-hover hover:text-app-ink"
                                 )}
+                                aria-pressed={active}
                                 onClick={() => {
                                     setSelectedTagIds((prev) =>
                                         prev.includes(tag.id)

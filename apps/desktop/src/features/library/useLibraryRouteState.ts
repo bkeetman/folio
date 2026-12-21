@@ -3,15 +3,16 @@ import {
   useDeferredValue,
   useEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
   type Dispatch,
   type SetStateAction,
 } from "react";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import type {
   BookDisplay,
-  LibraryFilter,
+  LibraryFormatFilter,
   LibrarySort,
+  LibraryStatusFilter,
 } from "../../types/library";
 import {
   filterLibraryBooks,
@@ -21,15 +22,17 @@ import {
   readLibrarySort,
   sortLibraryBooks,
 } from "./library-model";
+import type { LibraryWorkspaceStore } from "./library-workspace";
 
 type UseLibraryRouteStateArgs = {
+  workspace: LibraryWorkspaceStore;
   allBooks: BookDisplay[];
   selectedAuthorNames: string[];
   selectedSeries: string[];
   selectedGenres: string[];
 };
 
-function readInitialLibrarySort(): LibrarySort {
+export function readInitialLibrarySort(): LibrarySort {
   if (typeof window === "undefined") return "default";
   return readLibrarySort(
     window.localStorage.getItem(LIBRARY_SORT_STORAGE_KEY) ??
@@ -37,88 +40,113 @@ function readInitialLibrarySort(): LibrarySort {
   );
 }
 
+function resolve<T>(value: SetStateAction<T>, previous: T): T {
+  return typeof value === "function" ? (value as (previous: T) => T)(previous) : value;
+}
+
+/**
+ * Books-route view of the Library workspace. All state is read from the
+ * feature-owned `workspace` store, so unmounting the route keeps it.
+ */
 export function useLibraryRouteState({
+  workspace,
   allBooks,
   selectedAuthorNames,
   selectedSeries,
   selectedGenres,
 }: UseLibraryRouteStateArgs) {
-  const [queryInput, setQueryInputState] = useState("");
-  const query = useDeferredValue(useDebouncedValue(queryInput, 180));
-  const [grid, setGrid] = useState(true);
-  const [libraryFilter, setLibraryFilterState] = useState<LibraryFilter>("all");
-  const [librarySort, setLibrarySort] = useState<LibrarySort>(readInitialLibrarySort);
-  const [selectedTagIds, setSelectedTagIdsState] = useState<string[]>([]);
-  const [selectedBatchItemIds, setSelectedBatchItemIds] = useState<Set<string>>(new Set());
+  const state = useSyncExternalStore(
+    workspace.subscribe,
+    workspace.getState,
+    workspace.getState,
+  );
+  const { dispatch } = workspace;
+  const query = useDeferredValue(useDebouncedValue(state.queryInput, 180));
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    window.localStorage.setItem(LIBRARY_SORT_STORAGE_KEY, librarySort);
+    window.localStorage.setItem(LIBRARY_SORT_STORAGE_KEY, state.sort);
     window.sessionStorage.removeItem(LIBRARY_SORT_LEGACY_SESSION_KEY);
-  }, [librarySort]);
+  }, [state.sort]);
 
   const filteredBooks = useMemo(
     () =>
       filterLibraryBooks(allBooks, {
-        filter: libraryFilter,
+        format: state.format,
+        status: state.status,
         query,
-        selectedTagIds,
+        selectedTagIds: state.selectedTagIds,
         selectedAuthorNames,
         selectedSeries,
         selectedGenres,
       }),
     [
       allBooks,
-      libraryFilter,
+      state.format,
+      state.status,
       query,
       selectedAuthorNames,
       selectedGenres,
       selectedSeries,
-      selectedTagIds,
+      state.selectedTagIds,
     ],
   );
   const sortedBooks = useMemo(
-    () => sortLibraryBooks(filteredBooks, librarySort),
-    [filteredBooks, librarySort],
+    () => sortLibraryBooks(filteredBooks, state.sort),
+    [filteredBooks, state.sort],
   );
 
-  const clearSelection = useCallback(() => setSelectedBatchItemIds(new Set()), []);
-  const setQueryInput = useCallback((value: string) => {
-    setQueryInputState(value);
-    setSelectedBatchItemIds(new Set());
-  }, []);
-  const setLibraryFilter = useCallback<Dispatch<SetStateAction<LibraryFilter>>>((value) => {
-    setLibraryFilterState(value);
-    setSelectedBatchItemIds(new Set());
-  }, []);
-  const setSelectedTagIds = useCallback<Dispatch<SetStateAction<string[]>>>((value) => {
-    setSelectedTagIdsState(value);
-    setSelectedBatchItemIds(new Set());
-  }, []);
-  const toggleSelection = useCallback((itemId: string) => {
-    setSelectedBatchItemIds((previous) => {
-      const next = new Set(previous);
-      if (next.has(itemId)) next.delete(itemId);
-      else next.add(itemId);
-      return next;
-    });
-  }, []);
-  const setSelection = useCallback((itemIds: string[]) => {
-    setSelectedBatchItemIds(new Set(itemIds));
-  }, []);
+  const clearSelection = useCallback(() => dispatch({ type: "clearSelection" }), [dispatch]);
+  const setQueryInput = useCallback(
+    (value: string) => dispatch({ type: "setQuery", value }),
+    [dispatch],
+  );
+  const setLibraryFormat = useCallback<Dispatch<SetStateAction<LibraryFormatFilter>>>(
+    (value) =>
+      dispatch({ type: "setFormat", value: resolve(value, workspace.getState().format) }),
+    [dispatch, workspace],
+  );
+  const setLibraryStatus = useCallback<Dispatch<SetStateAction<LibraryStatusFilter>>>(
+    (value) =>
+      dispatch({ type: "setStatus", value: resolve(value, workspace.getState().status) }),
+    [dispatch, workspace],
+  );
+  const setSelectedTagIds = useCallback<Dispatch<SetStateAction<string[]>>>(
+    (value) =>
+      dispatch({ type: "setTags", value: resolve(value, workspace.getState().selectedTagIds) }),
+    [dispatch, workspace],
+  );
+  const setGrid = useCallback<Dispatch<SetStateAction<boolean>>>(
+    (value) => dispatch({ type: "setGrid", value: resolve(value, workspace.getState().grid) }),
+    [dispatch, workspace],
+  );
+  const setLibrarySort = useCallback<Dispatch<SetStateAction<LibrarySort>>>(
+    (value) => dispatch({ type: "setSort", value: resolve(value, workspace.getState().sort) }),
+    [dispatch, workspace],
+  );
+  const toggleSelection = useCallback(
+    (itemId: string) => dispatch({ type: "toggleSelection", id: itemId }),
+    [dispatch],
+  );
+  const setSelection = useCallback(
+    (itemIds: string[]) => dispatch({ type: "setSelection", ids: itemIds }),
+    [dispatch],
+  );
 
   return {
-    queryInput,
+    queryInput: state.queryInput,
     setQueryInput,
-    grid,
+    grid: state.grid,
     setGrid,
-    libraryFilter,
-    setLibraryFilter,
-    librarySort,
+    libraryFormat: state.format,
+    setLibraryFormat,
+    libraryStatus: state.status,
+    setLibraryStatus,
+    librarySort: state.sort,
     setLibrarySort,
-    selectedTagIds,
+    selectedTagIds: state.selectedTagIds,
     setSelectedTagIds,
-    selectedBatchItemIds: pruneLibrarySelection(selectedBatchItemIds, sortedBooks),
+    selectedBatchItemIds: pruneLibrarySelection(state.selectedBatchItemIds, sortedBooks),
     clearSelection,
     toggleSelection,
     setSelection,

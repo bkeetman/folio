@@ -1,4 +1,9 @@
-import type { BookDisplay, LibraryFilter, LibrarySort } from "../../types/library";
+import type {
+  BookDisplay,
+  LibraryFormatFilter,
+  LibrarySort,
+  LibraryStatusFilter,
+} from "../../types/library";
 
 export const LIBRARY_SORT_STORAGE_KEY = "folio.librarySort";
 export const LIBRARY_SORT_LEGACY_SESSION_KEY = "folio.session.librarySort";
@@ -13,8 +18,23 @@ const LIBRARY_SORT_VALUES: LibrarySort[] = [
   "recent",
 ];
 
+export const LIBRARY_FORMAT_FILTERS: LibraryFormatFilter[] = ["all", "epub", "pdf", "mobi"];
+export const LIBRARY_STATUS_FILTERS: LibraryStatusFilter[] = [
+  "all",
+  "needs-metadata",
+  "tagged",
+  "categorized",
+];
+
+/**
+ * Selected tags narrow the Result set conjunctively: a book must carry every
+ * selected tag. Authors, series and categories stay disjunctive (any of).
+ */
+export const LIBRARY_TAG_MATCH_MODE = "all" as const;
+
 export type LibraryFilterCriteria = {
-  filter: LibraryFilter;
+  format: LibraryFormatFilter;
+  status: LibraryStatusFilter;
   query: string;
   selectedTagIds: string[];
   selectedAuthorNames: string[];
@@ -32,43 +52,87 @@ export function readLibrarySort(raw: string | null): LibrarySort {
     : "default";
 }
 
+export function readLibraryFormatFilter(raw: unknown): LibraryFormatFilter {
+  return LIBRARY_FORMAT_FILTERS.includes(raw as LibraryFormatFilter)
+    ? (raw as LibraryFormatFilter)
+    : "all";
+}
+
+export function readLibraryStatusFilter(raw: unknown): LibraryStatusFilter {
+  return LIBRARY_STATUS_FILTERS.includes(raw as LibraryStatusFilter)
+    ? (raw as LibraryStatusFilter)
+    : "all";
+}
+
+function matchesFormat(book: BookDisplay, format: LibraryFormatFilter) {
+  if (format === "all") return true;
+  return String(book.format).replace(".", "").toLocaleLowerCase().includes(format);
+}
+
+function matchesStatus(book: BookDisplay, status: LibraryStatusFilter) {
+  switch (status) {
+    case "needs-metadata":
+      return book.status !== "Complete";
+    case "tagged":
+      return (book.tags ?? []).length > 0;
+    case "categorized":
+      return (book.genres ?? []).length > 0;
+    default:
+      return true;
+  }
+}
+
+const ISBN_SEPARATORS = /[\s-]/g;
+const ISBN_SHAPE = /^(?:\d{9}[\dX]|\d{13})$/;
+
+/** Returns the compact ISBN-10/13 form of `value`, or null when it is not ISBN-shaped. */
+export function normalizeIsbn(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const compact = value.replace(ISBN_SEPARATORS, "").toUpperCase();
+  return ISBN_SHAPE.test(compact) ? compact : null;
+}
+
+export function matchesAllTags(book: BookDisplay, tagIds: string[]): boolean {
+  if (tagIds.length === 0) return true;
+  const bookTagIds = new Set((book.tags ?? []).map((tag) => tag.id));
+  return tagIds.every((tagId) => bookTagIds.has(tagId));
+}
+
+function createLibraryQueryMatcher(rawQuery: string): (book: BookDisplay) => boolean {
+  const query = normalize(rawQuery);
+  if (!query) return () => true;
+  const isbnQuery = normalizeIsbn(query);
+
+  return (book) =>
+    normalize(book.title).includes(query) ||
+    normalize(book.author).includes(query) ||
+    (!!book.series && normalize(book.series).includes(query)) ||
+    (book.genres ?? []).some((genre) => normalize(genre).includes(query)) ||
+    (isbnQuery !== null &&
+      !!book.isbn &&
+      book.isbn.replace(ISBN_SEPARATORS, "").toUpperCase() === isbnQuery);
+}
+
+/**
+ * Free-text search over title, author, category and series (case-insensitive
+ * substring), plus an exact ISBN match against the stored ISBN with hyphens and
+ * spaces ignored. ISBN-10 and ISBN-13 are not converted into each other.
+ */
+export function matchesLibraryQuery(book: BookDisplay, query: string): boolean {
+  return createLibraryQueryMatcher(query)(book);
+}
+
 export function filterLibraryBooks(
   books: BookDisplay[],
   criteria: LibraryFilterCriteria,
 ): BookDisplay[] {
-  const query = normalize(criteria.query);
+  const matchesQuery = createLibraryQueryMatcher(criteria.query);
   const selectedSeries = new Set(criteria.selectedSeries.map(normalize).filter(Boolean));
 
   return books.filter((book) => {
-    const normalizedFormat = String(book.format).replace(".", "").toLocaleLowerCase();
-    const matchesPrimaryFilter = (() => {
-      switch (criteria.filter) {
-        case "epub":
-          return normalizedFormat.includes("epub");
-        case "pdf":
-          return normalizedFormat.includes("pdf");
-        case "mobi":
-          return normalizedFormat.includes("mobi");
-        case "needs-metadata":
-          return book.status !== "Complete";
-        case "tagged":
-          return (book.tags ?? []).length > 0;
-        case "categorized":
-          return (book.genres ?? []).length > 0;
-        default:
-          return true;
-      }
-    })();
-
-    if (!matchesPrimaryFilter) return false;
-    if (
-      criteria.selectedTagIds.length > 0 &&
-      !criteria.selectedTagIds.every((tagId) =>
-        (book.tags ?? []).some((tag) => tag.id === tagId),
-      )
-    ) {
-      return false;
-    }
+    if (!matchesFormat(book, criteria.format)) return false;
+    if (!matchesStatus(book, criteria.status)) return false;
+    if (!matchesAllTags(book, criteria.selectedTagIds)) return false;
     if (
       criteria.selectedAuthorNames.length > 0 &&
       !criteria.selectedAuthorNames.some((name) => book.authors.includes(name))
@@ -89,14 +153,15 @@ export function filterLibraryBooks(
     ) {
       return false;
     }
-    if (!query) return true;
-
-    return (
-      normalize(book.title).includes(query) ||
-      normalize(book.author).includes(query) ||
-      (book.genres ?? []).some((genre) => normalize(genre).includes(query))
-    );
+    return matchesQuery(book);
   });
+}
+
+let textCollator: Intl.Collator | null = null;
+
+function getTextCollator(): Intl.Collator {
+  textCollator ??= new Intl.Collator(undefined, { sensitivity: "base" });
+  return textCollator;
 }
 
 export function sortLibraryBooks(
@@ -105,8 +170,9 @@ export function sortLibraryBooks(
 ): BookDisplay[] {
   if (sort === "default") return books;
 
-  const compareText = (left: string, right: string) =>
-    left.localeCompare(right, undefined, { sensitivity: "base" });
+  // One shared collator: localeCompare with options builds a collator per
+  // comparison, which dominated sort time (~500 ms for 20k books).
+  const compareText = getTextCollator().compare;
   const getYear = (value: number | string) => {
     if (typeof value === "number") return value;
     const parsed = Number.parseInt(String(value), 10);

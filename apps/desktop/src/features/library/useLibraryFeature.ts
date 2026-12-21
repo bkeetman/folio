@@ -6,6 +6,8 @@ import type {
   LibraryItem,
   Tag,
 } from "../../types/library";
+import { createLibraryWorkspaceStore } from "./library-workspace";
+import { readInitialLibrarySort } from "./useLibraryRouteState";
 
 type SampleBook = {
   id: string;
@@ -41,6 +43,12 @@ export function useLibraryFeature({
   const [selectedSeries, setSelectedSeries] = useState<string[]>([]);
   const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  // Owned here, above the route switch, so the books route can unmount and
+  // remount without losing its workspace. Stable identity: App does not
+  // re-render when the workspace changes.
+  const [workspace] = useState(() =>
+    createLibraryWorkspaceStore({ sort: readInitialLibrarySort() }),
+  );
 
   const uniqueAuthors = useMemo((): Author[] => {
     const counts = new Map<string, number>();
@@ -100,6 +108,7 @@ export function useLibraryFeature({
       isDesktop
         ? libraryItems.map((item) => ({
             id: item.id,
+            isbn: item.isbn,
             title: item.title ?? "Untitled",
             author: item.authors.length ? item.authors.join(", ") : "Unknown",
             authors: item.authors,
@@ -162,6 +171,7 @@ export function useLibraryFeature({
   }, [libraryItems, selectedItem]);
 
   return {
+    workspace,
     tags,
     selectedAuthorNames,
     setSelectedAuthorNames,
