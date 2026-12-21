@@ -24,6 +24,7 @@ import {
 } from "./features/library/useLibraryFeature";
 import { useOrganizerFeature } from "./features/organizer/useOrganizerFeature";
 import { useSettingsFeature } from "./features/settings/useSettingsFeature";
+import { SIDEBAR_WIDTH_PX } from "./features/sidebar/sidebar-nav";
 import { useCoverOverrides } from "./hooks/useCoverOverrides";
 import { useLibraryData } from "./hooks/useLibraryData";
 import { useLibraryIssueHandlers } from "./hooks/useLibraryIssueHandlers";
@@ -738,8 +739,8 @@ function App() {
           view === "library-authors" ||
           view === "library-series" ||
           view === "library-categories"
-          ? { gridTemplateColumns: `210px minmax(0,1fr) ${inspectorWidth}px` }
-          : { gridTemplateColumns: "210px minmax(0,1fr)" }
+          ? { gridTemplateColumns: `${SIDEBAR_WIDTH_PX}px minmax(0,1fr) ${inspectorWidth}px` }
+          : { gridTemplateColumns: `${SIDEBAR_WIDTH_PX}px minmax(0,1fr)` }
       }
     >
       <Sidebar

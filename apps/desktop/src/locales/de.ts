@@ -57,7 +57,7 @@ export const deTranslation = {
   sidebar: {
     ...enTranslation.sidebar,
     library: "Bibliothek",
-    maintenance: "Wartung",
+    tools: "Werkzeuge",
     books: "Bucher",
     authors: "Autoren",
     series: "Serien",

@@ -19,6 +19,7 @@
     "test:operations": "pnpm --filter desktop test:operations",
     "test:organizer-settings": "pnpm --filter desktop test:organizer-settings",
     "test:toolbar": "pnpm --filter desktop test:toolbar",
+    "test:sidebar": "pnpm --filter desktop test:sidebar",
     "bench:library": "pnpm --filter desktop bench:library",
     "bench:check": "pnpm --filter desktop bench:check"
   },

@@ -19,6 +19,7 @@
     "test:ereader": "tsc -p tsconfig.test.json && tsx --tsconfig tsconfig.app.json --test src/features/ereader/*.test.ts",
     "test:i18n": "tsc -p tsconfig.test.json && tsx --test src/locales/*.test.ts",
     "test:toolbar": "tsc -p tsconfig.test.json && tsx --tsconfig tsconfig.app.json --test src/sections/*.test.ts",
+    "test:sidebar": "tsc -p tsconfig.test.json && tsx --tsconfig tsconfig.app.json --test src/features/sidebar/*.test.ts",
     "test:organizer-settings": "tsc -p tsconfig.test.json && tsx --tsconfig tsconfig.app.json --test src/features/organizer/*.test.ts src/features/settings/*.test.ts src/preferences/*.test.ts",
     "bench:library": "tsx --expose-gc --tsconfig tsconfig.app.json scripts/bench-library.ts",
     "bench:check": "tsx scripts/bench-check.ts",

@@ -52,7 +52,7 @@ export const enTranslation = {
       },
       sidebar: {
         library: "Library",
-        maintenance: "Maintenance",
+        tools: "Tools",
         books: "Books",
         authors: "Authors",
         series: "Series",
