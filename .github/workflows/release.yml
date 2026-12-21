@@ -135,21 +135,10 @@ jobs:
           name: updater-manifest
           path: docs
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Generate Homebrew cask reference
-        run: node scripts/generate-homebrew-cask.js
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REF_NAME: ${{ inputs.tag != '' && inputs.tag || github.ref_name }}
-
-      - name: Commit release metadata
+      - name: Commit updater manifest
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/latest.json Casks/folio.rb
-          git commit -m "update release metadata for ${{ inputs.tag != '' && inputs.tag || github.ref_name }}" || exit 0
+          git add docs/latest.json
+          git commit -m "update updater manifest for ${{ inputs.tag != '' && inputs.tag || github.ref_name }}" || exit 0
           git push origin HEAD:refs/heads/main

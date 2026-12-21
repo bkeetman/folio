@@ -8,7 +8,7 @@
 - packages/core: Node/TS core services (scanner, metadata, enrichment, organizer).
 - apps/desktop/src-tauri: Rust backend for Tauri.
 - docs/: GitHub Pages download site (static).
-- scripts/: release helper scripts (latest.json and Homebrew cask generation).
+- scripts/: release helper scripts (latest.json generation).
 
 ## Tooling versions
 - Node: 22.x (see README).
@@ -25,7 +25,6 @@
 - Build (desktop): `pnpm build`.
 - Lint (desktop): `pnpm lint`.
 - Full verification: `pnpm check`.
-- Generate Homebrew cask reference: `node scripts/generate-homebrew-cask.js`.
 
 ## Desktop app commands (apps/desktop)
 - Dev: `pnpm -C apps/desktop dev`.
@@ -79,7 +78,6 @@
 - Tag a release (e.g. `v0.1.19`) and push to trigger GitHub Actions.
 - Release workflow: `.github/workflows/release.yml`.
 - Updater manifest is generated and committed via workflow (`docs/latest.json`).
-- Homebrew cask reference is generated via workflow (`Casks/folio.rb`).
 - GitHub Pages deploys `docs/` via `.github/workflows/pages.yml`.
 - Versioning must stay in sync:
   - `apps/desktop/src-tauri/tauri.conf.json` version
@@ -91,7 +89,6 @@
 - `scripts/generate-updater.js` builds `docs/latest.json` and now includes:
   - `platforms` (Tauri updater signature).
   - `downloads` (direct OS asset links).
-- `scripts/generate-homebrew-cask.js` builds `Casks/folio.rb` from a tagged GitHub Release.
 
 ## Coding conventions (general)
 - Prefer small, focused changes; avoid refactors in bugfixes.

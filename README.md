@@ -13,29 +13,6 @@ Calm, modern, desktop personal book library.
 
 Since the app allows you to manage your local files but is not signed with a paid Apple Developer certificate, macOS will quarantine the downloaded file.
 
-### Homebrew
-
-This repo can act as its own Homebrew tap. Users can install directly with:
-
-```bash
-brew install --cask bkeetman/folio/folio
-```
-
-Or, if they prefer to tap first:
-
-```bash
-brew tap bkeetman/folio
-brew install --cask folio
-```
-
-If macOS blocks the app after install, run:
-
-```bash
-xattr -cr /Applications/Folio.app
-```
-
-### Direct download
-
 **(1) Download** the `.dmg` from [Releases](https://github.com/bkeetman/folio/releases).
 
 **(2) Install** by dragging Folio to your Applications folder.
@@ -72,8 +49,6 @@ pnpm dev:web
 - Tag a release (e.g. `v0.1.0`) and push it to trigger the GitHub Actions release workflow.
 - Installers are published to GitHub Releases.
 - GitHub Pages serves the `docs/` folder as a download page.
-- `scripts/generate-homebrew-cask.js` builds `Casks/folio.rb` from the tagged GitHub Release.
-- The main repo also acts as the Homebrew tap, so no separate tap repository is required.
 
 ## Auto-updater
 

@@ -12307,7 +12307,15 @@ fn scan_ereader_sync(app: tauri::AppHandle, device_id: String) -> Result<Vec<ERe
         .into_iter()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_file())
-        .filter(|entry| is_supported_ereader_book_path(entry.path()))
+        .filter(|entry| {
+            let ext = entry
+                .path()
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_lowercase();
+            ext == "epub" || ext == "pdf" || ext == "mobi"
+        })
         .map(|entry| entry.into_path())
         .collect();
 
@@ -12469,70 +12477,6 @@ fn scan_ereader_sync(app: tauri::AppHandle, device_id: String) -> Result<Vec<ERe
     .ok();
 
     Ok(books)
-}
-
-fn is_supported_ereader_book_path(path: &std::path::Path) -> bool {
-    if path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with("._"))
-    {
-        return false;
-    }
-
-    let components: Vec<String> = path
-        .components()
-        .filter_map(|component| component.as_os_str().to_str())
-        .map(|component| component.to_ascii_lowercase())
-        .collect();
-
-    if components
-        .windows(2)
-        .any(|window| window[0] == ".kobo" && window[1] == "elabel")
-    {
-        return false;
-    }
-
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_lowercase();
-
-    ext == "epub" || ext == "pdf" || ext == "mobi"
-}
-
-#[cfg(test)]
-mod ereader_scan_tests {
-    use super::is_supported_ereader_book_path;
-    use std::path::Path;
-
-    #[test]
-    fn supported_ereader_book_paths_include_regular_book_files() {
-        assert!(is_supported_ereader_book_path(Path::new(
-            "/Volumes/KOBOeReader/Peter Watts - Firefall (2014).epub"
-        )));
-        assert!(is_supported_ereader_book_path(Path::new(
-            "/Volumes/KOBOeReader/manual.pdf"
-        )));
-        assert!(is_supported_ereader_book_path(Path::new(
-            "/Volumes/KOBOeReader/archive.mobi"
-        )));
-    }
-
-    #[test]
-    fn supported_ereader_book_paths_exclude_kobo_elabel_files() {
-        assert!(!is_supported_ereader_book_path(Path::new(
-            "/Volumes/KOBOeReader/.kobo/eLabel/N428B-en_US.epub"
-        )));
-    }
-
-    #[test]
-    fn supported_ereader_book_paths_exclude_macos_sidecar_files() {
-        assert!(!is_supported_ereader_book_path(Path::new(
-            "/Volumes/KOBOeReader/._Peter Watts - Firefall (2014).epub"
-        )));
-    }
 }
 
 // Sync queue management commands
