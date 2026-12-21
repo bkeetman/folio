@@ -100,6 +100,7 @@ export function useLibraryFeature({
       isDesktop
         ? libraryItems.map((item) => ({
             id: item.id,
+            isbn: item.isbn,
             title: item.title ?? "Untitled",
             author: item.authors.length ? item.authors.join(", ") : "Unknown",
             authors: item.authors,

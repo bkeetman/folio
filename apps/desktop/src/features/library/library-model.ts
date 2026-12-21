@@ -26,6 +26,12 @@ export const LIBRARY_STATUS_FILTERS: LibraryStatusFilter[] = [
   "categorized",
 ];
 
+/**
+ * Selected tags narrow the Result set conjunctively: a book must carry every
+ * selected tag. Authors, series and categories stay disjunctive (any of).
+ */
+export const LIBRARY_TAG_MATCH_MODE = "all" as const;
+
 export type LibraryFilterCriteria = {
   format: LibraryFormatFilter;
   status: LibraryStatusFilter;
@@ -76,24 +82,57 @@ function matchesStatus(book: BookDisplay, status: LibraryStatusFilter) {
   }
 }
 
+const ISBN_SEPARATORS = /[\s-]/g;
+const ISBN_SHAPE = /^(?:\d{9}[\dX]|\d{13})$/;
+
+/** Returns the compact ISBN-10/13 form of `value`, or null when it is not ISBN-shaped. */
+export function normalizeIsbn(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const compact = value.replace(ISBN_SEPARATORS, "").toUpperCase();
+  return ISBN_SHAPE.test(compact) ? compact : null;
+}
+
+export function matchesAllTags(book: BookDisplay, tagIds: string[]): boolean {
+  if (tagIds.length === 0) return true;
+  const bookTagIds = new Set((book.tags ?? []).map((tag) => tag.id));
+  return tagIds.every((tagId) => bookTagIds.has(tagId));
+}
+
+function createLibraryQueryMatcher(rawQuery: string): (book: BookDisplay) => boolean {
+  const query = normalize(rawQuery);
+  if (!query) return () => true;
+  const isbnQuery = normalizeIsbn(query);
+
+  return (book) =>
+    normalize(book.title).includes(query) ||
+    normalize(book.author).includes(query) ||
+    (!!book.series && normalize(book.series).includes(query)) ||
+    (book.genres ?? []).some((genre) => normalize(genre).includes(query)) ||
+    (isbnQuery !== null &&
+      !!book.isbn &&
+      book.isbn.replace(ISBN_SEPARATORS, "").toUpperCase() === isbnQuery);
+}
+
+/**
+ * Free-text search over title, author, category and series (case-insensitive
+ * substring), plus an exact ISBN match against the stored ISBN with hyphens and
+ * spaces ignored. ISBN-10 and ISBN-13 are not converted into each other.
+ */
+export function matchesLibraryQuery(book: BookDisplay, query: string): boolean {
+  return createLibraryQueryMatcher(query)(book);
+}
+
 export function filterLibraryBooks(
   books: BookDisplay[],
   criteria: LibraryFilterCriteria,
 ): BookDisplay[] {
-  const query = normalize(criteria.query);
+  const matchesQuery = createLibraryQueryMatcher(criteria.query);
   const selectedSeries = new Set(criteria.selectedSeries.map(normalize).filter(Boolean));
 
   return books.filter((book) => {
     if (!matchesFormat(book, criteria.format)) return false;
     if (!matchesStatus(book, criteria.status)) return false;
-    if (
-      criteria.selectedTagIds.length > 0 &&
-      !criteria.selectedTagIds.every((tagId) =>
-        (book.tags ?? []).some((tag) => tag.id === tagId),
-      )
-    ) {
-      return false;
-    }
+    if (!matchesAllTags(book, criteria.selectedTagIds)) return false;
     if (
       criteria.selectedAuthorNames.length > 0 &&
       !criteria.selectedAuthorNames.some((name) => book.authors.includes(name))
@@ -114,13 +153,7 @@ export function filterLibraryBooks(
     ) {
       return false;
     }
-    if (!query) return true;
-
-    return (
-      normalize(book.title).includes(query) ||
-      normalize(book.author).includes(query) ||
-      (book.genres ?? []).some((genre) => normalize(genre).includes(query))
-    );
+    return matchesQuery(book);
   });
 }
 

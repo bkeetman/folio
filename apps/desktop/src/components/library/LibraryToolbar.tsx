@@ -58,7 +58,9 @@ export function LibraryToolbar({
                     <Input
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
-                        placeholder={t("topbar.searchPlaceholder")}
+                        placeholder={t("library.searchPlaceholder")}
+                        title={t("library.searchFieldsHint")}
+                        aria-label={t("library.searchFieldsHint")}
                         className="h-8 pl-8"
                     />
                 </div>
@@ -175,8 +177,14 @@ export function LibraryToolbar({
 
             {tags.length > 0 && (
                 <div className="flex items-center gap-1.5 ml-1 overflow-x-auto no-scrollbar py-1 px-1">
-                    <span className="text-[10px] uppercase font-bold tracking-wider text-app-ink-muted/50 select-none flex-none">
+                    <span
+                        className="text-[10px] uppercase font-bold tracking-wider text-app-ink-muted/50 select-none flex-none"
+                        title={t("library.tagsMatchAllHint")}
+                    >
                         {t("sidebar.tags")}
+                    </span>
+                    <span className="text-[10px] text-app-ink-muted/70 select-none flex-none">
+                        {t("library.tagsMatchAll")}
                     </span>
                     <button
                         className={cn(
@@ -200,6 +208,7 @@ export function LibraryToolbar({
                                         ? getTagColorClass(tag.color)
                                         : "border-transparent bg-app-surface text-app-ink-muted hover:bg-app-surface-hover hover:text-app-ink"
                                 )}
+                                aria-pressed={active}
                                 onClick={() => {
                                     setSelectedTagIds((prev) =>
                                         prev.includes(tag.id)

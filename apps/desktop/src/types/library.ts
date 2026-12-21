@@ -154,6 +154,7 @@ export type MissingFileItem = {
 
 export type BookDisplay = {
   id: string;
+  isbn?: string | null;
   title: string;
   author: string;
   authors: string[];
