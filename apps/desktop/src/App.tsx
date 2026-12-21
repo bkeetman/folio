@@ -9,7 +9,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { confirm, invoke, isTauri, open } from "./platform/native";
+import { confirm, invoke, isTauri } from "./platform/native";
 import { OperationStatusPanel } from "./components/OperationStatusPanel";
 import { useChangesFeature } from "./features/changes/useChangesFeature";
 import { useEreaderFeature } from "./features/ereader/useEreaderFeature";
@@ -22,15 +22,15 @@ import {
   useLibraryFeature,
   useLibraryWorkspaceStore,
 } from "./features/library/useLibraryFeature";
+import { useOrganizerFeature } from "./features/organizer/useOrganizerFeature";
+import { useSettingsFeature } from "./features/settings/useSettingsFeature";
 import { useCoverOverrides } from "./hooks/useCoverOverrides";
 import { useLibraryData } from "./hooks/useLibraryData";
 import { useLibraryIssueHandlers } from "./hooks/useLibraryIssueHandlers";
 import { useLibraryOperations } from "./hooks/useLibraryOperations";
 import { useLibrarySelectors } from "./hooks/useLibrarySelectors";
 import { useMetadataActions } from "./hooks/useMetadataActions";
-import { useMetadataSettings } from "./hooks/useMetadataSettings";
 import { useOperationEventListeners } from "./hooks/useOperationEventListeners";
-import { useOrganizer } from "./hooks/useOrganizer";
 import { useTheme } from "./hooks/useTheme";
 import { useUpdater } from "./hooks/useUpdater";
 import {
@@ -41,6 +41,7 @@ import {
 } from "./lib/sampleData";
 import { TAG_COLORS } from "./lib/tagColors";
 import { useOperationCoordinator } from "./operations/useOperationCoordinator";
+import { useLibraryPreferences } from "./preferences/useLibraryPreferences";
 import { AppRoutes } from "./sections/AppRoutes";
 import { Inspector } from "./sections/Inspector";
 import { Sidebar } from "./sections/Sidebar";
@@ -50,69 +51,9 @@ import type {
   ActivityLogItem,
   EnrichmentCandidate,
   FixFilter,
-  MetadataSourceSetting,
   Tag,
   View,
 } from "./types/library";
-
-const DEFAULT_METADATA_SOURCES: MetadataSourceSetting[] = [
-  {
-    id: "open-library",
-    label: "Open Library",
-    enabled: true,
-    sourceType: "builtin",
-    endpoint: "https://openlibrary.org",
-  },
-  {
-    id: "google-books",
-    label: "Google Books",
-    enabled: true,
-    sourceType: "builtin",
-    endpoint: "https://www.googleapis.com/books/v1",
-  },
-  {
-    id: "apple-books",
-    label: "Apple Books",
-    enabled: true,
-    sourceType: "builtin",
-    endpoint: "https://itunes.apple.com",
-  },
-  {
-    id: "wikidata",
-    label: "Wikidata",
-    enabled: true,
-    sourceType: "builtin",
-    endpoint: "https://www.wikidata.org/w/api.php",
-  },
-  {
-    id: "wikipedia",
-    label: "Wikipedia",
-    enabled: true,
-    sourceType: "builtin",
-    endpoint: "https://en.wikipedia.org/api/rest_v1",
-  },
-  {
-    id: "isfdb",
-    label: "ISFDB",
-    enabled: false,
-    sourceType: "isfdb",
-    endpoint: "https://www.isfdb.org/cgi-bin/se.cgi",
-  },
-  {
-    id: "internet-archive",
-    label: "Internet Archive",
-    enabled: false,
-    sourceType: "builtin",
-    endpoint: "https://archive.org/advancedsearch.php",
-  },
-  {
-    id: "openbd",
-    label: "OpenBD (Japan)",
-    enabled: false,
-    sourceType: "builtin",
-    endpoint: "https://api.openbd.jp/v1/get",
-  },
-];
 
 function App() {
   const readInitialInspectorWidth = () => {
@@ -307,21 +248,17 @@ function App() {
 
   const { themeMode, setThemeMode } = useTheme();
 
-  const {
-    organizePlan,
-    organizeStatus,
-    organizeProgress,
-    organizing,
-    organizeLog,
-    organizeMode,
-    setOrganizeMode,
-    organizeRoot,
-    setOrganizeRoot,
-    organizeTemplate,
-    setOrganizeTemplate,
-    handlePlanOrganize,
-    handleApplyOrganize,
-  } = useOrganizer({ isDesktop, operations });
+  const libraryPreferences = useLibraryPreferences({
+    isDesktop,
+    reportStatus: setScanStatus,
+  });
+
+  const organizerFeature = useOrganizerFeature({
+    isDesktop,
+    operations,
+    preferences: libraryPreferences,
+    reportStatus: setScanStatus,
+  });
 
   const ereaderFeature = useEreaderFeature({
     isDesktop,
@@ -555,30 +492,14 @@ function App() {
     }
   };
 
-  const {
-    normalizingDescriptions,
-    batchFixingTitles,
-    metadataSources,
-    metadataSourcesSaving,
-    handleNormalizeDescriptions,
-    handleBatchFixTitles,
-    handleSetMetadataSourceEnabled,
-  } = useMetadataSettings({
-    initialMetadataSources: DEFAULT_METADATA_SOURCES,
+  const settingsFeature = useSettingsFeature({
     operations,
-    setScanStatus,
+    preferences: libraryPreferences,
+    themeMode,
+    setThemeMode,
+    reportStatus: setScanStatus,
     runLibraryMutationPipeline,
   });
-
-  const handleChooseRoot = async () => {
-    if (!isTauri()) return;
-    const selection: string | string[] | null = await open({
-      directory: true,
-      multiple: false,
-    });
-    if (typeof selection !== "string") return;
-    setOrganizeRoot(selection);
-  };
 
   const {
     duplicateKeepSelection,
@@ -591,8 +512,8 @@ function App() {
     handleAutoSelectDuplicates,
     handleResolveAllDuplicates,
   } = useLibraryIssueHandlers({
-    organizeRoot,
-    setOrganizeRoot,
+    organizeRoot: libraryPreferences.libraryRoot,
+    setOrganizeRoot: libraryPreferences.setLibraryRoot,
     refreshLibrary,
     refreshPendingChanges,
     runLibraryMutationPipeline,
@@ -937,35 +858,16 @@ function App() {
                 onQueueRemoveItem: handleQueueRemoveItem,
               }}
               changes={changesFeature.view}
-              organizer={{
-                organizeMode,
-                setOrganizeMode,
-                organizeRoot,
-                organizeTemplate,
-                setOrganizeTemplate,
-                organizePlan,
-                handlePlanOrganize,
-                handleApplyOrganize,
-                organizeStatus,
-                organizeProgress,
-                organizing,
-                organizeLog,
+              organizer={organizerFeature}
+              importer={{
                 onImportCancel: handleImportCancel,
                 onImportStart: handleImportStart,
+                libraryRoot: libraryPreferences.libraryRoot,
+                template: libraryPreferences.organizeTemplate,
               }}
-              settings={{
-                onChooseRoot: handleChooseRoot,
-                onNormalizeDescriptions: handleNormalizeDescriptions,
-                normalizingDescriptions,
-                onBatchFixTitles: handleBatchFixTitles,
-                batchFixingTitles,
-                metadataSources,
-                onSetMetadataSourceEnabled: handleSetMetadataSourceEnabled,
-                metadataSourcesSaving,
-                themeMode,
-                setThemeMode,
-              }}
+              settings={settingsFeature}
               missingFiles={{
+                libraryRoot: libraryPreferences.libraryRoot,
                 missingFiles,
                 onRelinkMissing: handleRelinkMissing,
                 onRemoveMissing: handleRemoveMissing,

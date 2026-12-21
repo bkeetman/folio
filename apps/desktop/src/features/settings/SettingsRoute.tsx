@@ -1,44 +1,36 @@
-import { Button, Input } from "../components/ui";
-import type { ThemeMode } from "../hooks/useTheme";
 import { useTranslation } from "react-i18next";
-import { APP_LANGUAGE_OPTIONS, i18n } from "../i18n";
-import type { MetadataSourceSetting } from "../types/library";
 
-type SettingsViewProps = {
-  libraryRoot: string | null;
-  onChooseRoot: () => Promise<void>;
-  onNormalizeDescriptions: () => Promise<void>;
-  normalizingDescriptions: boolean;
-  onBatchFixTitles: () => Promise<void>;
-  batchFixingTitles: boolean;
-  metadataSources: MetadataSourceSetting[];
-  onSetMetadataSourceEnabled: (id: string, enabled: boolean) => Promise<void>;
-  metadataSourcesSaving: boolean;
-  themeMode: ThemeMode;
-  setThemeMode: (mode: ThemeMode) => void;
+import { Button, Input } from "../../components/ui";
+import type { ThemeMode } from "../../hooks/useTheme";
+import { APP_LANGUAGE_OPTIONS, i18n } from "../../i18n";
+import { isICloudPath as isICloudLibraryRoot } from "./settings-model";
+import type { SettingsFeature } from "./useSettingsFeature";
+
+export type SettingsRouteProps = {
+  feature: SettingsFeature;
 };
 
-export function SettingsView({
-  libraryRoot,
-  onChooseRoot,
-  onNormalizeDescriptions,
-  normalizingDescriptions,
-  onBatchFixTitles,
-  batchFixingTitles,
-  metadataSources,
-  onSetMetadataSourceEnabled,
-  metadataSourcesSaving,
-  themeMode,
-  setThemeMode,
-}: SettingsViewProps) {
+export function SettingsRoute({ feature }: SettingsRouteProps) {
+  const {
+    libraryRoot,
+    themeMode,
+    metadataSources,
+    metadataSourcesSaving,
+    normalizingDescriptions,
+    batchFixingTitles,
+  } = feature.state;
+  const {
+    chooseLibraryRoot: onChooseRoot,
+    setThemeMode,
+    setMetadataSourceEnabled: onSetMetadataSourceEnabled,
+    normalizeDescriptions: onNormalizeDescriptions,
+    batchFixTitles: onBatchFixTitles,
+  } = feature.actions;
   const { t } = useTranslation();
   const selectedLanguage = (i18n.resolvedLanguage ?? i18n.language ?? "en").toLowerCase().split("-")[0];
   const currentLanguage =
     APP_LANGUAGE_OPTIONS.some((option) => option.code === selectedLanguage) ? selectedLanguage : "en";
-  const isICloudPath =
-    !!libraryRoot &&
-    (libraryRoot.includes("com~apple~CloudDocs") ||
-      libraryRoot.includes("Mobile Documents"));
+  const isICloudPath = isICloudLibraryRoot(libraryRoot);
 
   const sourceStrengthLabel = (sourceId: string) => {
     switch (sourceId) {
@@ -120,7 +112,7 @@ export function SettingsView({
           <label className="text-xs font-semibold uppercase tracking-wider text-app-ink-muted">{t("settings.projectRoot")}</label>
           <div className="flex items-center gap-2">
             <Input value={libraryRoot ?? ""} readOnly placeholder={t("settings.chooseFolder")} />
-            <Button variant="outline" onClick={onChooseRoot}>
+            <Button variant="outline" onClick={() => void onChooseRoot()}>
               {t("settings.choose")}
             </Button>
           </div>
