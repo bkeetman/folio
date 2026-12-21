@@ -2,6 +2,7 @@ import { BookOpen, FileText, FolderOpen, Globe, HardDrive, Loader2, PencilLine, 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invokeCapability, type CapabilityState } from "../platform/native";
+import { coverBlobFromPayload } from "../features/covers/cover-payload";
 import { AuthorPhotoImage } from "../components/AuthorPhotoImage";
 import { Badge, Button, Separator } from "../components/ui";
 import { emitAuthorProfileUpdated } from "../lib/authorProfileEvents";
@@ -485,17 +486,15 @@ export function Inspector({
 
       const results: AuthorBookCoverLoadResult[] = await Promise.all(
         missingBookIds.map(async (bookId) => {
-          const result = await invokeCapability<{ mime: string; bytes: number[] } | null>(
+          const result = await invokeCapability<unknown>(
             "get_cover_blob",
             { itemId: bookId },
           );
           if (result.status === "success") {
-            if (!result.value) {
+            const blob = coverBlobFromPayload(result.value);
+            if (!blob) {
               return { bookId, status: "success", url: null };
             }
-            const blob = new Blob([new Uint8Array(result.value.bytes)], {
-              type: result.value.mime,
-            });
             return {
               bookId,
               status: "success",

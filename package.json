@@ -11,6 +11,7 @@
     "folio:mcp": "pnpm -C packages/core mcp",
     "check": "pnpm lint && pnpm build && pnpm -C apps/desktop test:platform && pnpm -C packages/core build && pnpm -C packages/core test:folio && pnpm -C packages/core exec tsx --test src/enrichment/providers/apple-books.test.ts && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
     "test:library": "pnpm --filter desktop test:library",
+    "test:covers": "pnpm --filter desktop test:covers",
     "test:platform": "pnpm --filter desktop test:platform",
     "test:i18n": "pnpm --filter desktop test:i18n",
     "test:changes": "pnpm --filter desktop test:changes",
