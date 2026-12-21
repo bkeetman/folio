@@ -7,12 +7,11 @@ import {
   type MutableRefObject,
   type SetStateAction,
 } from "react";
+import { runBatchSave, type ApplyBatchMetadata, type BatchCatalogResult, type BatchEpubResult } from "../features/library/batch-save";
 import { invoke, isTauri } from "../platform/native";
 import type { OperationCoordinator } from "../operations/useOperationCoordinator";
 import { sampleFixCandidates } from "../lib/sampleData";
 import type {
-  BatchMetadataUpdatePayload,
-  BatchMetadataUpdateResult,
   EnrichmentCandidate,
   ItemMetadata,
 } from "../types/library";
@@ -200,68 +199,41 @@ export function useMetadataActions({
     [begin, complete, fail, isDesktop, runLibraryMutationPipeline, setScanStatus]
   );
 
-  const handleApplyBatchMetadata = useCallback(
-    async (payload: BatchMetadataUpdatePayload) => {
-      if (!isTauri()) return false;
-      if (!payload.itemIds.length) return false;
+  const handleApplyBatchMetadata = useCallback<ApplyBatchMetadata>(
+    async (payload, books, onProgress) => {
+      if (!isTauri() || !books.length) return false;
       const token = begin("metadata", {
         task: "batch-update",
-        label: "Applying batch metadata",
+        label: "Saving batch metadata",
         canCancel: false,
       });
       if (token === null) return false;
-      setScanStatus(`Applying batch update for ${payload.itemIds.length} books...`);
+
+      let finished = books;
       try {
-        const { result } = await runLibraryMutationPipeline(
-          () =>
-            invoke<BatchMetadataUpdateResult>("apply_batch_metadata_update", {
-              payload,
-            }),
-          {
-            refreshLibrary: (batchResult) => batchResult.itemsUpdated > 0,
-            refreshPendingChanges: (batchResult) => batchResult.itemsUpdated > 0,
-          }
-        );
-        const details: string[] = [];
-        if (payload.genres) {
-          details.push(`${result.categoriesUpdated} category updates`);
-        }
-        if (payload.authors) {
-          details.push(`${result.authorsUpdated} author updates`);
-        }
-        if (payload.language || payload.clearLanguage) {
-          details.push(`${result.languageUpdated} language updates`);
-        }
-        if (payload.series || payload.clearSeries) {
-          details.push(`${result.seriesUpdated} series updates`);
-        }
-        if (payload.seriesIndex !== undefined || payload.clearSeriesIndex) {
-          details.push(`${result.seriesIndexUpdated} series # updates`);
-        }
-        if (payload.publishedYear !== undefined || payload.clearPublishedYear) {
-          details.push(`${result.yearsUpdated} year updates`);
-        }
-        if ((payload.tagIds && payload.tagIds.length > 0) || payload.clearTags) {
-          details.push(`${result.tagsUpdated} tag updates`);
-        }
-        const detailSuffix = details.length > 0 ? ` (${details.join(", ")})` : "";
-        const message = result.itemsUpdated > 0
-            ? result.filesQueued > 0
-              ? `Updated ${result.itemsUpdated} books${detailSuffix}. ${result.filesQueued} EPUB update(s) queued in Changes.`
-              : result.changesQueued > 0
-                ? `Updated ${result.itemsUpdated} books${detailSuffix}. ${result.changesQueued} change(s) queued in Changes.`
-                : `Updated ${result.itemsUpdated} books${detailSuffix}.`
-            : "No books required a batch update.";
+        await runLibraryMutationPipeline(async () => {
+          finished = await runBatchSave(books, {
+            save: async (id) => {
+              const { books: [result] } = await invoke<{ books: BatchCatalogResult[] }>(
+                "apply_batch_metadata_update", { payload: { ...payload, itemIds: [id] } },
+              );
+              if (!result || result.itemId !== id) throw new Error("Folio did not confirm the Library result.");
+              return result;
+            },
+            write: (ids) => invoke<BatchEpubResult[]>("write_batch_epubs", { ids }),
+          }, onProgress);
+          return finished;
+        }, { refreshPendingChanges: true });
+        const saved = finished.filter(({ catalog }) => catalog === "saved").length;
+        const written = finished.flatMap(({ files }) => files).filter(({ status }) => status === "applied").length;
+        const message = `Batch results: ${saved} books saved in the Library, ${written} EPUBs written.`;
         setScanStatus(message);
         complete(token, message);
         return true;
       } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : String(error ?? "Batch metadata update failed.");
+        const message = String(error);
         fail(token, message);
-        setScanStatus(`Could not apply batch update: ${message}`);
+        setScanStatus(`Could not refresh batch results: ${message}`);
         return false;
       }
     },

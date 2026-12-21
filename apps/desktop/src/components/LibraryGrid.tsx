@@ -10,7 +10,7 @@ type LibraryGridProps = {
   selectedItemId: string | null;
   selectedBatchItemIds: Set<string>;
   onSelect: (id: string) => void;
-  onToggleBatchSelect: (id: string) => void;
+  onToggleBatchSelect?: (id: string) => void;
   fetchCoverOverride: (id: string) => void;
   clearCoverOverride: (id: string) => void;
   onVisibleItemIdsChange: (ids: string[]) => void;

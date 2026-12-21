@@ -2184,7 +2184,7 @@ fn cleanup_duplicate_pending_cover_changes(conn: &Connection) -> Result<(), Stri
             "SELECT pc.id, f.item_id \
              FROM pending_changes pc \
              JOIN files f ON f.id = pc.file_id \
-             WHERE pc.status = 'pending' AND pc.type = 'epub_cover' \
+             WHERE pc.status = 'pending' AND pc.type = 'epub_cover' AND pc.changes_json IS NULL \
              ORDER BY pc.created_at ASC, pc.id ASC",
         )
         .map_err(|err| err.to_string())?;
@@ -2413,6 +2413,7 @@ fn queue_remove_item_with_conn(conn: &Connection, item_id: &str, now: i64) -> Re
 }
 
 fn apply_pending_changes_sync(app: &tauri::AppHandle, ids: Vec<String>) -> Result<(), String> {
+    let _execution = CHANGE_EXECUTION.lock().map_err(|err| err.to_string())?;
     let conn = open_db(app)?;
     let now = chrono::Utc::now().timestamp_millis();
     let mut changes: Vec<PendingChange> = Vec::new();
@@ -2475,6 +2476,8 @@ fn apply_pending_changes_sync(app: &tauri::AppHandle, ids: Vec<String>) -> Resul
     }
 
     use tauri::Emitter;
+    let mut seen = std::collections::HashSet::new();
+    changes.retain(|change| seen.insert(change.id.clone()));
     let total = changes.len();
     let mut stats = OperationStats {
         total,
@@ -2755,6 +2758,16 @@ fn apply_epub_change(conn: &Connection, change: &PendingChange, _now: i64) -> Re
         || changes.author.is_some()
         || changes.isbn.is_some()
         || changes.description.is_some();
+    let still_active = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM files WHERE id = ?1 AND path = ?2 AND status = 'active')",
+            params![change.file_id, path],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(|err| err.to_string())?;
+    if !still_active {
+        return Err("The EPUB is no longer at its queued Library path.".to_string());
+    }
     if has_metadata_updates {
         update_epub_metadata(path, &changes)?;
     }
@@ -2772,6 +2785,16 @@ fn apply_epub_cover_change(conn: &Connection, change: &PendingChange) -> Result<
             |row| row.get(0),
         )
         .map_err(|err| err.to_string())?;
+    if change.changes_json.as_deref() == Some(r#"{"remove":true}"#) {
+        let path = change.from_path.as_deref().ok_or("Missing EPUB path")?;
+        let active = get_active_epub_file_records(conn, &item_id)?
+            .iter()
+            .any(|(id, current)| id == &change.file_id && current == path);
+        if !active {
+            return Err("The EPUB is no longer at its queued Library path.".to_string());
+        }
+        return parser::epub::remove_epub_cover(std::path::Path::new(path));
+    }
     let cover_path: Option<String> = conn
         .query_row(
             "SELECT local_path FROM covers \
@@ -2788,6 +2811,11 @@ fn apply_epub_cover_change(conn: &Connection, change: &PendingChange) -> Result<
         .extension()
         .and_then(|value| value.to_str())
         .unwrap_or("jpg");
+
+    if change.change_type == "epub_meta" {
+        let path = change.from_path.as_deref().ok_or("Missing EPUB path")?;
+        return parser::epub::write_epub_cover(std::path::Path::new(path), &cover_bytes, extension);
+    }
 
     let file_records = get_active_epub_file_records(conn, &item_id)?;
     let mut seen_paths: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -2974,6 +3002,16 @@ fn apply_deactivate_missing_change(
 }
 
 fn update_epub_metadata(path: &str, changes: &EpubChangeSet) -> Result<(), String> {
+    update_epub_metadata_before_publish(path, changes, || Ok(()))
+}
+
+fn update_epub_metadata_before_publish(
+    path: &str,
+    changes: &EpubChangeSet,
+    before_publish: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let path = std::path::Path::new(path);
+    let source_hash = hash_file(path).map_err(|err| err.to_string())?;
     let file = std::fs::File::open(path).map_err(|err| err.to_string())?;
     let mut archive = ZipArchive::new(file).map_err(|err| err.to_string())?;
     let mut container_xml = String::new();
@@ -2993,8 +3031,18 @@ fn update_epub_metadata(path: &str, changes: &EpubChangeSet) -> Result<(), Strin
         .map_err(|err| err.to_string())?;
 
     let updated_opf = rewrite_opf_metadata(&opf, changes)?;
-    rewrite_epub_with_opf(path, &rootfile, updated_opf)?;
-    Ok(())
+    drop(opf_file);
+    if updated_opf == opf {
+        return Ok(());
+    }
+    parser::epub::publish_epub(
+        path,
+        archive,
+        &source_hash,
+        &[(rootfile, updated_opf.as_bytes())],
+        &[],
+        before_publish,
+    )
 }
 
 fn extract_rootfile(container_xml: &str) -> Result<String, String> {
@@ -3031,6 +3079,7 @@ fn rewrite_opf_metadata(opf: &str, changes: &EpubChangeSet) -> Result<String, St
     let mut buf = Vec::new();
     let mut in_metadata = false;
     let mut prefix = "dc".to_string();
+    let mut package_identifier = None;
     let mut replaced_title = false;
     let mut replaced_creator = false;
     let mut replaced_identifier = false;
@@ -3040,6 +3089,13 @@ fn rewrite_opf_metadata(opf: &str, changes: &EpubChangeSet) -> Result<String, St
         match reader.read_event_into(&mut buf) {
             Ok(quick_xml::events::Event::Start(ref e)) => {
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                if name.rsplit(':').next() == Some("package") {
+                    package_identifier = e
+                        .attributes()
+                        .flatten()
+                        .find(|attribute| attribute.key.as_ref() == b"unique-identifier")
+                        .map(|attribute| String::from_utf8_lossy(&attribute.value).into_owned());
+                }
                 if name.ends_with("metadata") {
                     in_metadata = true;
                 } else if in_metadata && name.contains(':') {
@@ -3066,46 +3122,50 @@ fn rewrite_opf_metadata(opf: &str, changes: &EpubChangeSet) -> Result<String, St
                         ))
                         .map_err(|err| err.to_string())?;
                     replaced_title = true;
-                } else if in_metadata
-                    && local == "creator"
-                    && changes.author.is_some()
-                    && !replaced_creator
+                } else if in_metadata && local == "creator" && changes.author.as_deref() == Some("")
                 {
-                    writer
-                        .write_event(quick_xml::events::Event::Start(e.clone()))
-                        .map_err(|err| err.to_string())?;
-                    writer
-                        .write_event(quick_xml::events::Event::Text(
-                            quick_xml::events::BytesText::new(changes.author.as_ref().unwrap()),
-                        ))
-                        .map_err(|err| err.to_string())?;
                     consume_element(&mut reader, &name)?;
-                    writer
-                        .write_event(quick_xml::events::Event::End(
-                            quick_xml::events::BytesEnd::new(name.as_str()),
-                        ))
-                        .map_err(|err| err.to_string())?;
                     replaced_creator = true;
                 } else if in_metadata
-                    && local == "identifier"
-                    && changes.isbn.is_some()
-                    && !replaced_identifier
+                    && local == "creator"
+                    && !replaced_creator
+                    && changes.author.is_some()
                 {
-                    writer
-                        .write_event(quick_xml::events::Event::Start(e.clone()))
-                        .map_err(|err| err.to_string())?;
-                    writer
-                        .write_event(quick_xml::events::Event::Text(
-                            quick_xml::events::BytesText::new(changes.isbn.as_ref().unwrap()),
-                        ))
-                        .map_err(|err| err.to_string())?;
+                    let author = changes.author.as_deref().unwrap_or_default();
                     consume_element(&mut reader, &name)?;
-                    writer
-                        .write_event(quick_xml::events::Event::End(
-                            quick_xml::events::BytesEnd::new(name.as_str()),
-                        ))
-                        .map_err(|err| err.to_string())?;
-                    replaced_identifier = true;
+                    write_opf_value(&mut writer, e.clone(), &name, author)?;
+                    replaced_creator = true;
+                } else if in_metadata && local == "identifier" && changes.isbn.is_some() {
+                    let value = reader.read_text(e.name()).map_err(|err| err.to_string())?;
+                    let unique = package_identifier.as_deref();
+                    let id = e
+                        .attributes()
+                        .flatten()
+                        .find(|attribute| attribute.key.as_ref() == b"id")
+                        .map(|attribute| String::from_utf8_lossy(&attribute.value).into_owned());
+                    let is_isbn = !(id.is_some() && id.as_deref() == unique)
+                        && (value.to_ascii_lowercase().starts_with("urn:isbn:")
+                            || id.as_deref() == Some("isbn")
+                            || normalize_isbn(value.as_ref()).is_some());
+                    if is_isbn {
+                        let isbn = changes.isbn.as_deref().unwrap_or_default();
+                        if !isbn.is_empty() && !replaced_identifier {
+                            write_opf_value(&mut writer, e.clone(), &name, isbn)?;
+                        }
+                        replaced_identifier = true;
+                    } else {
+                        writer
+                            .write_event(quick_xml::events::Event::Start(e.clone()))
+                            .map_err(|err| err.to_string())?;
+                        writer
+                            .write_event(quick_xml::events::Event::Text(
+                                quick_xml::events::BytesText::from_escaped(value),
+                            ))
+                            .map_err(|err| err.to_string())?;
+                        writer
+                            .write_event(quick_xml::events::Event::End(e.to_end()))
+                            .map_err(|err| err.to_string())?;
+                    }
                 } else if in_metadata
                     && local == "description"
                     && changes.description.is_some()
@@ -3158,7 +3218,12 @@ fn rewrite_opf_metadata(opf: &str, changes: &EpubChangeSet) -> Result<String, St
                                 ))
                                 .map_err(|err| err.to_string())?;
                         }
-                        if changes.author.is_some() && !replaced_creator {
+                        if changes
+                            .author
+                            .as_deref()
+                            .is_some_and(|value| !value.is_empty())
+                            && !replaced_creator
+                        {
                             let tag = format!("{}:creator", prefix);
                             writer
                                 .write_event(quick_xml::events::Event::Start(
@@ -3178,7 +3243,12 @@ fn rewrite_opf_metadata(opf: &str, changes: &EpubChangeSet) -> Result<String, St
                                 ))
                                 .map_err(|err| err.to_string())?;
                         }
-                        if changes.isbn.is_some() && !replaced_identifier {
+                        if changes
+                            .isbn
+                            .as_deref()
+                            .is_some_and(|value| !value.is_empty())
+                            && !replaced_identifier
+                        {
                             let tag = format!("{}:identifier", prefix);
                             writer
                                 .write_event(quick_xml::events::Event::Start(
@@ -3289,38 +3359,22 @@ fn consume_element(reader: &mut quick_xml::Reader<&[u8]>, name: &str) -> Result<
     Ok(())
 }
 
-fn rewrite_epub_with_opf(path: &str, opf_path: &str, updated_opf: String) -> Result<(), String> {
-    let original = std::fs::File::open(path).map_err(|err| err.to_string())?;
-    let mut archive = ZipArchive::new(original).map_err(|err| err.to_string())?;
-    let temp_path = format!("{}.tmp", path);
-    let temp_file = std::fs::File::create(&temp_path).map_err(|err| err.to_string())?;
-    let mut writer = zip::ZipWriter::new(temp_file);
-    let options = zip::write::FileOptions::<()>::default();
-
-    for i in 0..archive.len() {
-        let mut file = archive.by_index(i).map_err(|err| err.to_string())?;
-        let name = file.name().to_string();
-        let mut data = Vec::new();
-        file.read_to_end(&mut data).map_err(|err| err.to_string())?;
-
-        if name == opf_path {
-            writer
-                .start_file(name, options)
-                .map_err(|err| err.to_string())?;
-            writer
-                .write_all(updated_opf.as_bytes())
-                .map_err(|err| err.to_string())?;
-        } else {
-            writer
-                .start_file(name, options)
-                .map_err(|err| err.to_string())?;
-            writer.write_all(&data).map_err(|err| err.to_string())?;
-        }
-    }
-
-    writer.finish().map_err(|err| err.to_string())?;
-    std::fs::rename(&temp_path, path).map_err(|err| err.to_string())?;
-    Ok(())
+fn write_opf_value<W: Write>(
+    writer: &mut quick_xml::Writer<W>,
+    element: quick_xml::events::BytesStart<'_>,
+    name: &str,
+    value: &str,
+) -> Result<(), String> {
+    use quick_xml::events::{BytesEnd, BytesText, Event};
+    writer
+        .write_event(Event::Start(element))
+        .map_err(|err| err.to_string())?;
+    writer
+        .write_event(Event::Text(BytesText::new(value)))
+        .map_err(|err| err.to_string())?;
+    writer
+        .write_event(Event::End(BytesEnd::new(name)))
+        .map_err(|err| err.to_string())
 }
 
 #[tauri::command]
@@ -4174,10 +4228,11 @@ struct QueuedFixCandidateChange {
     candidate: EnrichmentCandidate,
 }
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BatchMetadataUpdatePayload {
     item_ids: Vec<String>,
+    request_id: Option<String>,
     #[serde(default)]
     authors: Option<Vec<String>>,
     #[serde(default)]
@@ -4211,16 +4266,16 @@ struct BatchMetadataUpdatePayload {
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BatchMetadataUpdateResult {
-    items_updated: i64,
-    authors_updated: i64,
-    categories_updated: i64,
-    language_updated: i64,
-    series_updated: i64,
-    series_index_updated: i64,
-    years_updated: i64,
-    tags_updated: i64,
-    changes_queued: i64,
-    files_queued: i64,
+    books: Vec<BatchBookResult>,
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchBookResult {
+    item_id: String,
+    catalog: &'static str,
+    epub_ids: Vec<String>,
+    error: Option<String>,
 }
 
 fn get_item_reference_file(conn: &Connection, item_id: &str) -> Result<(String, String), String> {
@@ -4447,10 +4502,83 @@ async fn apply_batch_metadata_update(
 ) -> Result<BatchMetadataUpdateResult, String> {
     let app_handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        apply_batch_metadata_update_sync(app_handle, payload)
+        save_batch_metadata(&mut open_db(&app_handle)?, payload)
     })
     .await
     .map_err(|err| err.to_string())?
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchEpubResult {
+    id: String,
+    status: String,
+    error: Option<String>,
+}
+
+#[tauri::command]
+async fn write_batch_epubs(
+    app: tauri::AppHandle,
+    ids: Vec<String>,
+) -> Result<Vec<BatchEpubResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || write_batch_epubs_from_conn(&open_db(&app)?, ids))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+fn write_batch_epubs_from_conn(
+    conn: &Connection,
+    ids: Vec<String>,
+) -> Result<Vec<BatchEpubResult>, String> {
+    let _execution = CHANGE_EXECUTION.lock().map_err(|err| err.to_string())?;
+    let now = chrono::Utc::now().timestamp_millis();
+    let mut seen = std::collections::HashSet::new();
+    let mut results = Vec::new();
+    for id in ids {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let change = conn
+            .query_row(
+                "SELECT file_id, from_path, changes_json, status, created_at, applied_at, error
+             FROM pending_changes WHERE id = ?1 AND type = 'epub_meta'",
+                params![id],
+                |row| {
+                    Ok(PendingChange {
+                        id: id.clone(),
+                        file_id: row.get(0)?,
+                        change_type: "epub_meta".to_string(),
+                        from_path: row.get(1)?,
+                        to_path: None,
+                        changes_json: row.get(2)?,
+                        status: row.get(3)?,
+                        created_at: row.get(4)?,
+                        applied_at: row.get(5)?,
+                        error: row.get(6)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(|err| err.to_string())?;
+        let (status, error) = match change {
+            Some(change) if matches!(change.status.as_str(), "pending" | "error") => {
+                let error = apply_epub_change(conn, &change, now).err();
+                let status = if error.is_some() { "error" } else { "applied" };
+                conn.execute(
+                    "UPDATE pending_changes SET status = ?2, error = ?3, applied_at = ?4 WHERE id = ?1",
+                    params![id, status, error, error.is_none().then_some(now)],
+                ).map_err(|err| err.to_string())?;
+                (status.to_string(), error)
+            }
+            Some(change) => (change.status, change.error),
+            None => (
+                "missing".to_string(),
+                Some("This EPUB update was removed or superseded in Changes.".to_string()),
+            ),
+        };
+        results.push(BatchEpubResult { id, status, error });
+    }
+    Ok(results)
 }
 
 fn save_item_metadata_sync(
@@ -4662,20 +4790,93 @@ fn normalize_author_values(values: &[String]) -> Vec<String> {
     normalized
 }
 
-fn apply_batch_metadata_update_sync(
-    app: tauri::AppHandle,
-    payload: BatchMetadataUpdatePayload,
-) -> Result<BatchMetadataUpdateResult, String> {
-    let conn = open_db(&app)?;
-    let now = chrono::Utc::now().timestamp_millis();
+// The manual Changes executor and the batch writer share this lock. A pending
+// row cannot be selected for execution while batch Save is coalescing it.
+static CHANGE_EXECUTION: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-    let mut item_ids = payload.item_ids;
-    item_ids.sort();
-    item_ids.dedup();
+const BATCH_SAVE_RECEIPTS_SQL: &str = "CREATE TABLE IF NOT EXISTS batch_save_receipts (
+        request_id TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        intent TEXT NOT NULL,
+        changed INTEGER NOT NULL,
+        epub_ids TEXT NOT NULL,
+        PRIMARY KEY (request_id, item_id)
+    );";
+
+fn save_batch_metadata(
+    conn: &mut Connection,
+    mut payload: BatchMetadataUpdatePayload,
+) -> Result<BatchMetadataUpdateResult, String> {
+    let _execution = CHANGE_EXECUTION.lock().map_err(|err| err.to_string())?;
+    let item_ids = std::mem::take(&mut payload.item_ids);
     if item_ids.is_empty() {
         return Err("Select at least one book.".to_string());
     }
+    let request_id = payload
+        .request_id
+        .take()
+        .map(|value| Uuid::parse_str(&value).map(|id| id.to_string()))
+        .transpose()
+        .map_err(|_| "Invalid batch Save request identity.".to_string())?;
+    let intent = serde_json::to_string(&payload).map_err(|err| err.to_string())?;
+    let mut seen = std::collections::HashSet::new();
+    let mut books = Vec::new();
+    for item_id in item_ids {
+        if !seen.insert(item_id.clone()) {
+            continue;
+        }
+        let result = (|| {
+            let tx = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(|err| err.to_string())?;
+            if let Some(request_id) = &request_id {
+                let prior = tx.query_row(
+                    "SELECT intent, changed, epub_ids FROM batch_save_receipts WHERE request_id = ?1 AND item_id = ?2",
+                    params![request_id, item_id],
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?, row.get::<_, String>(2)?)),
+                ).optional().map_err(|err| err.to_string())?;
+                if let Some((prior_intent, changed, epub_ids)) = prior {
+                    if prior_intent != intent {
+                        return Err("This Save request already used different field operations."
+                            .to_string());
+                    }
+                    let ids = serde_json::from_str(&epub_ids).map_err(|err| err.to_string())?;
+                    return Ok((changed, ids));
+                }
+            }
+            let result = save_batch_book(&tx, &item_id, &payload)?;
+            if let Some(request_id) = &request_id {
+                let ids = serde_json::to_string(&result.1).map_err(|err| err.to_string())?;
+                tx.execute(
+                    "INSERT INTO batch_save_receipts (request_id, item_id, intent, changed, epub_ids)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![request_id, item_id, intent, result.0, ids],
+                ).map_err(|err| err.to_string())?;
+            }
+            tx.commit().map_err(|err| err.to_string())?;
+            Ok::<_, String>(result)
+        })();
+        let (catalog, epub_ids, error) = match result {
+            Ok((true, ids)) => ("saved", ids, None),
+            Ok((false, _)) => ("unchanged", Vec::new(), None),
+            Err(error) => ("failed", Vec::new(), Some(error)),
+        };
+        books.push(BatchBookResult {
+            item_id,
+            catalog,
+            epub_ids,
+            error,
+        });
+    }
+    Ok(BatchMetadataUpdateResult { books })
+}
 
+fn save_batch_book(
+    conn: &Connection,
+    item_id: &str,
+    payload: &BatchMetadataUpdatePayload,
+) -> Result<(bool, Vec<String>), String> {
+    let now = chrono::Utc::now().timestamp_millis();
     let author_mode = payload
         .author_mode
         .as_deref()
@@ -4751,7 +4952,10 @@ fn apply_batch_metadata_update_sync(
             if cleaned.is_empty() {
                 continue;
             }
-            if normalized.iter().any(|existing: &String| existing == &cleaned) {
+            if normalized
+                .iter()
+                .any(|existing: &String| existing == &cleaned)
+            {
                 continue;
             }
             normalized.push(cleaned);
@@ -4806,316 +5010,207 @@ fn apply_batch_metadata_update_sync(
         return Err("No batch metadata changes were provided.".to_string());
     }
 
-    let mut result = BatchMetadataUpdateResult {
-        items_updated: 0,
-        authors_updated: 0,
-        categories_updated: 0,
-        language_updated: 0,
-        series_updated: 0,
-        series_index_updated: 0,
-        years_updated: 0,
-        tags_updated: 0,
-        changes_queued: 0,
-        files_queued: 0,
-    };
-
-    for item_id in item_ids {
-        let current = match get_item_details_from_conn(&conn, &item_id) {
-            Ok(metadata) => metadata,
-            Err(_) => continue,
-        };
-        let mut touched = false;
-        let mut file_changes_for_item = 0i64;
-
-        if let Some(genres) = normalized_genres.as_ref() {
-            let existing_genres = normalize_genre_values(&current.genres)
-                .into_iter()
-                .map(|(genre, _)| genre)
-                .collect::<Vec<String>>();
-            if existing_genres != *genres {
-                replace_item_genres(&conn, &item_id, genres, "user", 1.0, now)?;
-                insert_field_source_with_source(&conn, &item_id, "genres", "user", 1.0, now)?;
-                result.categories_updated += 1;
-                touched = true;
-            }
+    let current = get_item_details_from_conn(conn, item_id)?;
+    let mut touched = false;
+    let mut epub_ids = Vec::new();
+    if let Some(genres) = normalized_genres.as_ref() {
+        let existing_genres = normalize_genre_values(&current.genres)
+            .into_iter()
+            .map(|(genre, _)| genre)
+            .collect::<Vec<String>>();
+        if existing_genres != *genres {
+            replace_item_genres(conn, item_id, genres, "user", 1.0, now)?;
+            insert_field_source_with_source(conn, item_id, "genres", "user", 1.0, now)?;
+            touched = true;
         }
+    }
 
-        if let Some(request_authors) = normalized_authors.as_ref() {
-            let skip_append_empty = author_mode == "append" && request_authors.is_empty();
-            if !skip_append_empty {
-                let next_authors = if author_mode == "append" {
-                    let mut merged = normalize_author_values(&current.authors);
-                    for author in request_authors {
-                        if merged
-                            .iter()
-                            .any(|existing| existing.eq_ignore_ascii_case(author))
-                        {
-                            continue;
-                        }
-                        merged.push(author.clone());
+    if let Some(request_authors) = normalized_authors.as_ref() {
+        let skip_append_empty = author_mode == "append" && request_authors.is_empty();
+        if !skip_append_empty {
+            let next_authors = if author_mode == "append" {
+                let mut merged = normalize_author_values(&current.authors);
+                for author in request_authors {
+                    if merged
+                        .iter()
+                        .any(|existing| existing.eq_ignore_ascii_case(author))
+                    {
+                        continue;
                     }
-                    merged
-                } else {
-                    request_authors.clone()
-                };
-                let existing_authors = normalize_author_values(&current.authors);
-                if next_authors != existing_authors {
+                    merged.push(author.clone());
+                }
+                merged
+            } else {
+                request_authors.clone()
+            };
+            let existing_authors = normalize_author_values(&current.authors);
+            if next_authors != existing_authors {
+                conn.execute(
+                    "DELETE FROM item_authors WHERE item_id = ?1",
+                    params![item_id],
+                )
+                .map_err(|err| err.to_string())?;
+                for (order, author) in next_authors.iter().enumerate() {
+                    let author_id = get_or_create_author(conn, author, now)?;
                     conn.execute(
-                        "DELETE FROM item_authors WHERE item_id = ?1",
-                        params![item_id],
+                        "INSERT OR IGNORE INTO item_authors (item_id, author_id, ord) VALUES (?1, ?2, ?3)",
+                        params![item_id, author_id, order as i64],
                     )
                     .map_err(|err| err.to_string())?;
-                    for author in &next_authors {
-                        let author_id = get_or_create_author(&conn, author, now)?;
-                        conn.execute(
-                            "INSERT OR IGNORE INTO item_authors (item_id, author_id) VALUES (?1, ?2)",
-                            params![item_id, author_id],
-                        )
-                        .map_err(|err| err.to_string())?;
-                    }
-                    insert_field_source_with_source(&conn, &item_id, "authors", "user", 1.0, now)?;
-                    file_changes_for_item += queue_epub_changes_for_item(
-                        &conn,
-                        &item_id,
-                        &EpubChangeSet {
-                            title: None,
-                            author: next_authors.first().cloned(),
-                            isbn: None,
-                            description: None,
-                            apply_cover: false,
-                        },
-                        now,
-                    )?;
-                    result.authors_updated += 1;
-                    touched = true;
                 }
-            }
-        }
-        if clear_language {
-            if current.language.is_some() {
-                conn.execute("UPDATE items SET language = NULL WHERE id = ?1", params![item_id])
-                    .map_err(|err| err.to_string())?;
-                insert_field_source_with_source(&conn, &item_id, "language", "user", 1.0, now)?;
-                result.language_updated += 1;
-                touched = true;
-            }
-        } else if let Some(language) = normalized_language.as_ref() {
-            let current_language = current
-                .language
-                .as_deref()
-                .and_then(normalize_language_code);
-            if current_language.as_deref() != Some(language.as_str()) {
-                conn.execute(
-                    "UPDATE items SET language = ?1 WHERE id = ?2",
-                    params![language, item_id],
-                )
-                .map_err(|err| err.to_string())?;
-                insert_field_source_with_source(&conn, &item_id, "language", "user", 1.0, now)?;
-                result.language_updated += 1;
-                touched = true;
-            }
-        }
-        if clear_series {
-            if current.series.is_some() {
-                conn.execute("UPDATE items SET series = NULL WHERE id = ?1", params![item_id])
-                    .map_err(|err| err.to_string())?;
-                insert_field_source_with_source(&conn, &item_id, "series", "user", 1.0, now)?;
-                result.series_updated += 1;
-                touched = true;
-            }
-        } else if let Some(series) = normalized_series.as_ref() {
-            let current_series = current.series.as_deref().map(normalize_ws);
-            if current_series.as_deref() != Some(series.as_str()) {
-                conn.execute(
-                    "UPDATE items SET series = ?1 WHERE id = ?2",
-                    params![series, item_id],
-                )
-                .map_err(|err| err.to_string())?;
-                insert_field_source_with_source(&conn, &item_id, "series", "user", 1.0, now)?;
-                result.series_updated += 1;
-                touched = true;
-            }
-        }
-        if clear_series_index {
-            if current.series_index.is_some() {
-                conn.execute(
-                    "UPDATE items SET series_index = NULL WHERE id = ?1",
-                    params![item_id],
-                )
-                .map_err(|err| err.to_string())?;
-                insert_field_source_with_source(
-                    &conn,
-                    &item_id,
-                    "series_index",
-                    "user",
-                    1.0,
+                insert_field_source_with_source(conn, item_id, "authors", "user", 1.0, now)?;
+                epub_ids = queue_epub_change_ids_for_item(
+                    conn,
+                    item_id,
+                    &EpubChangeSet {
+                        title: None,
+                        author: Some(next_authors.first().cloned().unwrap_or_default()),
+                        isbn: None,
+                        description: None,
+                        apply_cover: false,
+                    },
                     now,
                 )?;
-                result.series_index_updated += 1;
-                touched = true;
-            }
-        } else if let Some(series_index) = requested_series_index {
-            let current_series_index = current.series_index;
-            let is_different = match current_series_index {
-                Some(existing) => (existing - series_index).abs() > 0.000_001,
-                None => true,
-            };
-            if is_different {
-                conn.execute(
-                    "UPDATE items SET series_index = ?1 WHERE id = ?2",
-                    params![series_index, item_id],
-                )
-                .map_err(|err| err.to_string())?;
-                insert_field_source_with_source(
-                    &conn,
-                    &item_id,
-                    "series_index",
-                    "user",
-                    1.0,
-                    now,
-                )?;
-                result.series_index_updated += 1;
                 touched = true;
             }
         }
-        if clear_published_year {
-            if current.published_year.is_some() {
-                conn.execute(
-                    "UPDATE items SET published_year = NULL WHERE id = ?1",
-                    params![item_id],
-                )
-                .map_err(|err| err.to_string())?;
-                insert_field_source_with_source(
-                    &conn,
-                    &item_id,
-                    "published_year",
-                    "user",
-                    1.0,
-                    now,
-                )?;
-                result.years_updated += 1;
-                touched = true;
-            }
-        } else if let Some(year) = requested_published_year {
-            if current.published_year != Some(year) {
-                conn.execute(
-                    "UPDATE items SET published_year = ?1 WHERE id = ?2",
-                    params![year, item_id],
-                )
-                .map_err(|err| err.to_string())?;
-                insert_field_source_with_source(
-                    &conn,
-                    &item_id,
-                    "published_year",
-                    "user",
-                    1.0,
-                    now,
-                )?;
-                result.years_updated += 1;
-                touched = true;
-            }
+    }
+    if clear_language {
+        if current.language.is_some() {
+            conn.execute(
+                "UPDATE items SET language = NULL WHERE id = ?1",
+                params![item_id],
+            )
+            .map_err(|err| err.to_string())?;
+            insert_field_source_with_source(conn, item_id, "language", "user", 1.0, now)?;
+            touched = true;
         }
-        if clear_tags {
+    } else if let Some(language) = normalized_language.as_ref() {
+        let current_language = current
+            .language
+            .as_deref()
+            .and_then(normalize_language_code);
+        if current_language.as_deref() != Some(language.as_str()) {
+            conn.execute(
+                "UPDATE items SET language = ?1 WHERE id = ?2",
+                params![language, item_id],
+            )
+            .map_err(|err| err.to_string())?;
+            insert_field_source_with_source(conn, item_id, "language", "user", 1.0, now)?;
+            touched = true;
+        }
+    }
+    if clear_series {
+        if current.series.is_some() {
+            conn.execute(
+                "UPDATE items SET series = NULL WHERE id = ?1",
+                params![item_id],
+            )
+            .map_err(|err| err.to_string())?;
+            insert_field_source_with_source(conn, item_id, "series", "user", 1.0, now)?;
+            touched = true;
+        }
+    } else if let Some(series) = normalized_series.as_ref() {
+        let current_series = current.series.as_deref().map(normalize_ws);
+        if current_series.as_deref() != Some(series.as_str()) {
+            conn.execute(
+                "UPDATE items SET series = ?1 WHERE id = ?2",
+                params![series, item_id],
+            )
+            .map_err(|err| err.to_string())?;
+            insert_field_source_with_source(conn, item_id, "series", "user", 1.0, now)?;
+            touched = true;
+        }
+    }
+    if clear_series || clear_series_index {
+        if current.series_index.is_some() {
+            conn.execute(
+                "UPDATE items SET series_index = NULL WHERE id = ?1",
+                params![item_id],
+            )
+            .map_err(|err| err.to_string())?;
+            insert_field_source_with_source(conn, item_id, "series_index", "user", 1.0, now)?;
+            touched = true;
+        }
+    } else if let Some(series_index) = requested_series_index {
+        let current_series_index = current.series_index;
+        let is_different = match current_series_index {
+            Some(existing) => (existing - series_index).abs() > 0.000_001,
+            None => true,
+        };
+        if is_different {
+            conn.execute(
+                "UPDATE items SET series_index = ?1 WHERE id = ?2",
+                params![series_index, item_id],
+            )
+            .map_err(|err| err.to_string())?;
+            insert_field_source_with_source(conn, item_id, "series_index", "user", 1.0, now)?;
+            touched = true;
+        }
+    }
+    if clear_published_year {
+        if current.published_year.is_some() {
+            conn.execute(
+                "UPDATE items SET published_year = NULL WHERE id = ?1",
+                params![item_id],
+            )
+            .map_err(|err| err.to_string())?;
+            insert_field_source_with_source(conn, item_id, "published_year", "user", 1.0, now)?;
+            touched = true;
+        }
+    } else if let Some(year) = requested_published_year {
+        if current.published_year != Some(year) {
+            conn.execute(
+                "UPDATE items SET published_year = ?1 WHERE id = ?2",
+                params![year, item_id],
+            )
+            .map_err(|err| err.to_string())?;
+            insert_field_source_with_source(conn, item_id, "published_year", "user", 1.0, now)?;
+            touched = true;
+        }
+    }
+    if clear_tags {
+        touched |= conn
+            .execute("DELETE FROM item_tags WHERE item_id = ?1", params![item_id])
+            .map_err(|err| err.to_string())?
+            > 0;
+    } else if let Some(request_tag_ids) = resolved_tag_ids.as_ref() {
+        if !request_tag_ids.is_empty() {
             let mut existing_stmt = conn
                 .prepare("SELECT tag_id FROM item_tags WHERE item_id = ?1")
                 .map_err(|err| err.to_string())?;
             let existing_rows = existing_stmt
-                .query_map(params![item_id.clone()], |row| row.get::<_, String>(0))
+                .query_map(params![item_id], |row| row.get::<_, String>(0))
                 .map_err(|err| err.to_string())?;
-            let mut existing_tag_ids = Vec::new();
+            let mut existing_set = std::collections::BTreeSet::new();
             for existing_row in existing_rows {
-                existing_tag_ids.push(existing_row.map_err(|err| err.to_string())?);
+                existing_set.insert(existing_row.map_err(|err| err.to_string())?);
             }
-            let removed = conn
-                .execute("DELETE FROM item_tags WHERE item_id = ?1", params![item_id])
-                .map_err(|err| err.to_string())?;
-            if removed > 0 {
-                result.tags_updated += 1;
+
+            let request_set: std::collections::BTreeSet<String> =
+                request_tag_ids.iter().cloned().collect();
+            let next_set: std::collections::BTreeSet<String> = match tag_mode.as_str() {
+                "append" => existing_set.union(&request_set).cloned().collect(),
+                "remove" => existing_set.difference(&request_set).cloned().collect(),
+                "replace" => request_set.clone(),
+                _ => existing_set.clone(),
+            };
+            if next_set != existing_set {
+                conn.execute("DELETE FROM item_tags WHERE item_id = ?1", params![item_id])
+                    .map_err(|err| err.to_string())?;
+                for tag_id in &next_set {
+                    conn.execute(
+                        "INSERT OR IGNORE INTO item_tags (item_id, tag_id, source, confidence) VALUES (?1, ?2, 'user', 1)",
+                        params![item_id, tag_id],
+                    )
+                    .map_err(|err| err.to_string())?;
+                }
                 touched = true;
-                for tag_id in existing_tag_ids {
-                    if let Err(err) = queue_tag_review_change(&conn, &item_id, &tag_id, false, now)
-                    {
-                        log::warn!(
-                            "failed to queue tag review change for item {} tag {}: {}",
-                            item_id,
-                            tag_id,
-                            err
-                        );
-                    } else {
-                        result.changes_queued += 1;
-                    }
-                }
-            }
-        } else if let Some(request_tag_ids) = resolved_tag_ids.as_ref() {
-            if !request_tag_ids.is_empty() {
-                let mut existing_stmt = conn
-                    .prepare("SELECT tag_id FROM item_tags WHERE item_id = ?1")
-                    .map_err(|err| err.to_string())?;
-                let existing_rows = existing_stmt
-                    .query_map(params![item_id.clone()], |row| row.get::<_, String>(0))
-                    .map_err(|err| err.to_string())?;
-                let mut existing_set = std::collections::BTreeSet::new();
-                for existing_row in existing_rows {
-                    existing_set.insert(existing_row.map_err(|err| err.to_string())?);
-                }
-
-                let request_set: std::collections::BTreeSet<String> =
-                    request_tag_ids.iter().cloned().collect();
-                let next_set: std::collections::BTreeSet<String> = match tag_mode.as_str() {
-                    "append" => existing_set.union(&request_set).cloned().collect(),
-                    "remove" => existing_set.difference(&request_set).cloned().collect(),
-                    "replace" => request_set.clone(),
-                    _ => existing_set.clone(),
-                };
-                let removed_tags: Vec<String> =
-                    existing_set.difference(&next_set).cloned().collect();
-                let added_tags: Vec<String> = next_set.difference(&existing_set).cloned().collect();
-
-                if next_set != existing_set {
-                    conn.execute("DELETE FROM item_tags WHERE item_id = ?1", params![item_id])
-                        .map_err(|err| err.to_string())?;
-                    for tag_id in &next_set {
-                        conn.execute(
-                            "INSERT OR IGNORE INTO item_tags (item_id, tag_id, source, confidence) VALUES (?1, ?2, 'user', 1)",
-                            params![item_id, tag_id],
-                        )
-                        .map_err(|err| err.to_string())?;
-                    }
-                    result.tags_updated += 1;
-                    touched = true;
-                    for tag_id in removed_tags {
-                        if let Err(err) = queue_tag_review_change(&conn, &item_id, &tag_id, false, now)
-                        {
-                            log::warn!(
-                                "failed to queue tag review change for item {} tag {}: {}",
-                                item_id,
-                                tag_id,
-                                err
-                            );
-                        } else {
-                            result.changes_queued += 1;
-                        }
-                    }
-                    for tag_id in added_tags {
-                        if let Err(err) = queue_tag_review_change(&conn, &item_id, &tag_id, true, now)
-                        {
-                            log::warn!(
-                                "failed to queue tag review change for item {} tag {}: {}",
-                                item_id,
-                                tag_id,
-                                err
-                            );
-                        } else {
-                            result.changes_queued += 1;
-                        }
-                    }
-                }
             }
         }
+    }
 
-        if !touched {
-            continue;
-        }
+    if touched {
         conn.execute(
             "UPDATE items SET updated_at = ?1 WHERE id = ?2",
             params![now, item_id],
@@ -5124,13 +5219,9 @@ fn apply_batch_metadata_update_sync(
         conn.execute(
             "UPDATE issues SET resolved_at = ?1 WHERE item_id = ?2 AND type = 'missing_metadata' AND resolved_at IS NULL",
             params![now, item_id],
-        )
-        .map_err(|err| err.to_string())?;
-        result.files_queued += file_changes_for_item;
-        result.items_updated += 1;
+        ).map_err(|err| err.to_string())?;
     }
-
-    Ok(result)
+    Ok((touched, epub_ids))
 }
 
 fn normalize_title_snapshot(value: &str) -> String {
@@ -7951,42 +8042,52 @@ fn upload_cover(app: tauri::AppHandle, item_id: String, path: String) -> Result<
 }
 
 #[tauri::command]
-fn remove_cover(app: tauri::AppHandle, item_id: String) -> Result<(), String> {
-    let conn = open_db(&app)?;
-    let mut stmt = conn
-        .prepare("SELECT local_path FROM covers WHERE item_id = ?1")
-        .map_err(|err| err.to_string())?;
-    let rows = stmt
-        .query_map(params![&item_id], |row| row.get::<_, Option<String>>(0))
-        .map_err(|err| err.to_string())?;
+async fn remove_cover(app: tauri::AppHandle, item_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || remove_cover_sync(&app, &item_id))
+        .await
+        .map_err(|err| err.to_string())?
+}
 
-    let mut cover_paths: Vec<String> = Vec::new();
-    for row in rows {
-        if let Some(path) = row.map_err(|err| err.to_string())? {
-            cover_paths.push(path);
-        }
+fn remove_cover_sync(app: &tauri::AppHandle, item_id: &str) -> Result<(), String> {
+    let _execution = CHANGE_EXECUTION.lock().map_err(|err| err.to_string())?;
+    let mut conn = open_db(app)?;
+    let tx = conn.transaction().map_err(|err| err.to_string())?;
+    let cover_paths = {
+        let mut stmt = tx
+            .prepare("SELECT local_path FROM covers WHERE item_id = ?1 AND local_path IS NOT NULL")
+            .map_err(|err| err.to_string())?;
+        let rows = stmt
+            .query_map(params![item_id], |row| row.get::<_, String>(0))
+            .map_err(|err| err.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|err| err.to_string())?
+    };
+
+    tx.execute("DELETE FROM covers WHERE item_id = ?1", params![item_id])
+        .map_err(|err| err.to_string())?;
+    tx.execute(
+        "UPDATE pending_changes
+         SET changes_json = json_remove(changes_json, '$.apply_cover')
+         WHERE file_id IN (SELECT id FROM files WHERE item_id = ?1)
+           AND status = 'pending' AND type = 'epub_meta'
+           AND json_extract(changes_json, '$.apply_cover') = 1",
+        params![item_id],
+    )
+    .map_err(|err| err.to_string())?;
+    let now = chrono::Utc::now().timestamp_millis();
+    for (file_id, path) in get_active_epub_file_records(&tx, item_id)? {
+        queue_pending_change(
+            &tx,
+            &file_id,
+            "epub_cover",
+            Some(&path),
+            None,
+            Some(r#"{"remove":true}"#),
+            now,
+            true,
+        )?;
     }
-
-    conn.execute("DELETE FROM covers WHERE item_id = ?1", params![&item_id])
-        .map_err(|err| err.to_string())?;
-
-    // Cover is gone, so remove direct cover updates and keep metadata updates without cover apply.
-    conn.execute(
-        "DELETE FROM pending_changes \
-         WHERE item_id = ?1 AND status = 'pending' AND type = 'epub_cover'",
-        params![&item_id],
-    )
-    .map_err(|err| err.to_string())?;
-    conn.execute(
-        "UPDATE pending_changes \
-         SET changes = json_set(COALESCE(changes, '{}'), '$.apply_cover', 0) \
-         WHERE item_id = ?1 \
-           AND status = 'pending' \
-           AND type = 'epub_meta' \
-           AND COALESCE(json_extract(changes, '$.apply_cover'), 0) = 1",
-        params![&item_id],
-    )
-    .map_err(|err| err.to_string())?;
+    tx.commit().map_err(|err| err.to_string())?;
 
     for path in cover_paths {
         if path.trim().is_empty() {
@@ -8410,6 +8511,7 @@ fn open_db(app: &tauri::AppHandle) -> Result<Connection, String> {
         MIGRATION_AUTHORS_NORMALIZED_LOOKUP_SQL,
     )?;
     apply_migration(&conn, "0012_author_metadata", MIGRATION_AUTHOR_METADATA_SQL)?;
+    conn.execute_batch(BATCH_SAVE_RECEIPTS_SQL).map_err(|err| err.to_string())?;
 
     // Expensive data normalization should only run when its migration was just applied.
     if applied_item_genres_migration {
@@ -11806,45 +11908,51 @@ fn queue_epub_changes_for_item(
     changes: &EpubChangeSet,
     now: i64,
 ) -> Result<i64, String> {
+    queue_epub_change_ids_for_item(conn, item_id, changes, now).map(|ids| ids.len() as i64)
+}
+
+fn queue_epub_change_ids_for_item(
+    conn: &Connection,
+    item_id: &str,
+    changes: &EpubChangeSet,
+    now: i64,
+) -> Result<Vec<String>, String> {
     let has_changes = changes.title.is_some()
         || changes.author.is_some()
         || changes.isbn.is_some()
         || changes.description.is_some()
         || changes.apply_cover;
     if !has_changes {
-        return Ok(0);
+        return Ok(Vec::new());
     }
 
-    let preserve_cover_update = has_pending_cover_update_for_item(conn, item_id)?;
-    let effective_changes = EpubChangeSet {
-        title: changes.title.clone(),
-        author: changes.author.clone(),
-        isbn: changes.isbn.clone(),
-        description: changes.description.clone(),
-        apply_cover: changes.apply_cover || preserve_cover_update,
-    };
-
-    let mut stmt = conn
-    .prepare(
-      "SELECT id, path FROM files WHERE item_id = ?1 AND status = 'active' AND LOWER(extension) IN ('epub', '.epub')",
-    )
-    .map_err(|err| err.to_string())?;
-    let rows = stmt
-        .query_map(params![item_id], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(|err| err.to_string())?;
-
-    let changes_json = serde_json::to_string(&effective_changes).map_err(|err| err.to_string())?;
-
-    let mut created = 0i64;
-    for row in rows {
-        let (file_id, path) = row.map_err(|err| err.to_string())?;
-        conn.execute(
-      "DELETE FROM pending_changes WHERE file_id = ?1 AND type = 'epub_meta' AND status = 'pending'",
-      params![file_id],
-    )
-    .map_err(|err| err.to_string())?;
+    let mut created = Vec::new();
+    for (file_id, path) in get_active_epub_file_records(conn, item_id)? {
+        let mut effective = EpubChangeSet {
+            title: None,
+            author: None,
+            isbn: None,
+            description: None,
+            apply_cover: false,
+        };
+        let mut pending = conn
+            .prepare(
+                "SELECT changes_json FROM pending_changes
+             WHERE file_id = ?1 AND type = 'epub_meta' AND status IN ('pending', 'error')
+             ORDER BY rowid",
+            )
+            .map_err(|err| err.to_string())?;
+        let rows = pending
+            .query_map(params![file_id], |row| row.get::<_, String>(0))
+            .map_err(|err| err.to_string())?;
+        for row in rows {
+            let previous: EpubChangeSet =
+                serde_json::from_str(&row.map_err(|err| err.to_string())?)
+                    .map_err(|err| err.to_string())?;
+            merge_epub_changes(&mut effective, &previous);
+        }
+        merge_epub_changes(&mut effective, changes);
+        let changes_json = serde_json::to_string(&effective).map_err(|err| err.to_string())?;
         let change_id = Uuid::new_v4().to_string();
         conn.execute(
       "INSERT INTO pending_changes (id, file_id, type, from_path, to_path, changes_json, status, created_at) \
@@ -11852,57 +11960,28 @@ fn queue_epub_changes_for_item(
       params![change_id, file_id, path, changes_json, now],
     )
     .map_err(|err| err.to_string())?;
-        created += 1;
+        // A later operation inherits unresolved fields. Keep its predecessors
+        // visible to batch receipts, but outside both retry entry points.
+        conn.execute(
+            "UPDATE pending_changes
+             SET status = 'superseded', error = NULL
+             WHERE file_id = ?1 AND type = 'epub_meta' AND status IN ('pending', 'error')
+               AND rowid < (SELECT rowid FROM pending_changes WHERE id = ?2)",
+            params![file_id, change_id],
+        )
+        .map_err(|err| err.to_string())?;
+        created.push(change_id);
     }
 
     Ok(created)
 }
 
-fn has_pending_cover_update_for_item(conn: &Connection, item_id: &str) -> Result<bool, String> {
-    let pending_cover_count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) \
-             FROM pending_changes pc \
-             JOIN files f ON f.id = pc.file_id \
-             WHERE pc.status = 'pending' \
-               AND pc.type = 'epub_cover' \
-               AND f.item_id = ?1",
-            params![item_id],
-            |row| row.get(0),
-        )
-        .map_err(|err| err.to_string())?;
-    if pending_cover_count > 0 {
-        return Ok(true);
-    }
-
-    let mut stmt = conn
-        .prepare(
-            "SELECT pc.changes_json \
-             FROM pending_changes pc \
-             JOIN files f ON f.id = pc.file_id \
-             WHERE pc.status = 'pending' \
-               AND pc.type = 'epub_meta' \
-               AND f.item_id = ?1",
-        )
-        .map_err(|err| err.to_string())?;
-    let rows = stmt
-        .query_map(params![item_id], |row| row.get::<_, Option<String>>(0))
-        .map_err(|err| err.to_string())?;
-
-    for row in rows {
-        let Some(raw) = row.map_err(|err| err.to_string())? else {
-            continue;
-        };
-        let parsed: EpubChangeSet = match serde_json::from_str(&raw) {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        if parsed.apply_cover {
-            return Ok(true);
-        }
-    }
-
-    Ok(false)
+fn merge_epub_changes(effective: &mut EpubChangeSet, changes: &EpubChangeSet) {
+    effective.title = changes.title.clone().or(effective.title.take());
+    effective.author = changes.author.clone().or(effective.author.take());
+    effective.isbn = changes.isbn.clone().or(effective.isbn.take());
+    effective.description = changes.description.clone().or(effective.description.take());
+    effective.apply_cover |= changes.apply_cover;
 }
 
 fn resolve_candidate_cover_url(candidate: &EnrichmentCandidate) -> Option<String> {
@@ -13486,6 +13565,7 @@ pub fn run() {
             apply_fix_candidate,
             save_item_metadata,
             apply_batch_metadata_update,
+            write_batch_epubs,
             get_title_cleanup_ignores,
             set_title_cleanup_ignored,
             enrich_all,
@@ -13535,3 +13615,6 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
+
+#[cfg(test)]
+mod batch_write_tests;
