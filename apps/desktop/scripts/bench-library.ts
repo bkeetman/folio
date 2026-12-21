@@ -13,9 +13,13 @@
  * ArrayBuffer response, and the cost of driving the bounded cover cache and
  * loader through a full scroll of each library size.
  *
- * Render cost is not measured here: the grid and list are virtualised
- * (@tanstack/react-virtual), so DOM work is bounded by the viewport and needs
- * a real browser layout to measure meaningfully.
+ * Scale measurements (issue #23, `scripts/bench/scale.ts`): the webview half
+ * of a Library load (IPC JSON parse, facet merge, book rows, first Result set
+ * and first rendered viewport), a headless grid scroll (real virtualizer,
+ * cover loader/cache and `BookCard` render to a string; no layout or paint),
+ * and heap/RSS of the loaded model. The backend half (SQLite fixture, the
+ * command queries, cover file reads) is the Rust `library_bench` test; both
+ * are compared with the budgets by `pnpm bench:check`.
  */
 import { performance } from "node:perf_hooks";
 import { CoverCache } from "../src/features/covers/cover-cache";
@@ -29,6 +33,17 @@ import {
   type LibraryFilterCriteria,
 } from "../src/features/library/library-model";
 import type { BookDisplay, LibrarySort } from "../src/types/library";
+import { generateBooks, measure, syntheticCover, type Stats } from "./bench/fixtures";
+import {
+  machineInfo,
+  measureMemory,
+  measureScroll,
+  measureStartup,
+  VIEWPORT,
+  type MemoryResult,
+  type ScrollResult,
+  type StartupResult,
+} from "./bench/scale";
 
 type Args = { sizes: number[]; iterations: number; json: boolean };
 
@@ -54,59 +69,6 @@ function parseArgs(argv: string[]): Args {
     }
   }
   return args;
-}
-
-/** Small deterministic PRNG so runs are comparable. */
-function mulberry32(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let value = Math.imul(state ^ (state >>> 15), 1 | state);
-    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const WORDS = [
-  "north", "shadow", "river", "glass", "winter", "empire", "garden", "silent", "iron", "dune",
-  "harbor", "ember", "atlas", "night", "crown", "orchard", "storm", "paper", "silver", "echo",
-];
-const FIRST = ["Alice", "Bob", "Clara", "Daan", "Eva", "Frank", "Greta", "Hugo", "Iris", "Jan"];
-const LAST = ["Herbert", "Austen", "de Vries", "Le Guin", "Tolkien", "Mann", "Eco", "Woolf"];
-const GENRES = ["Fantasy", "History", "Science Fiction", "Poetry", "Biography", "Mystery"];
-const FORMATS = ["EPUB", "EPUB", "EPUB", "PDF", ".pdf", "MOBI"];
-const TAGS = Array.from({ length: 12 }, (_, index) => ({ id: `tag-${index}`, name: `Tag ${index}` }));
-
-function generateBooks(count: number, seed = 23): BookDisplay[] {
-  const random = mulberry32(seed + count);
-  const pick = <T,>(values: readonly T[]) => values[Math.floor(random() * values.length)];
-  const authorCount = Math.max(50, Math.floor(count / 8));
-  const authors = Array.from({ length: authorCount }, (_, index) => `${pick(FIRST)} ${pick(LAST)} ${index}`);
-  const series = Array.from({ length: Math.max(20, Math.floor(count / 25)) }, (_, index) => `${pick(WORDS)} cycle ${index}`);
-
-  return Array.from({ length: count }, (_, index) => {
-    const bookAuthors = random() < 0.1 ? [pick(authors), pick(authors)] : [pick(authors)];
-    const inSeries = random() < 0.35;
-    const complete = random() < 0.8;
-    const isbnDigits = String(9_780_000_000_000 + Math.floor(random() * 999_999_999));
-    return {
-      id: `book-${index}`,
-      isbn: random() < 0.7 ? `${isbnDigits.slice(0, 3)}-${isbnDigits.slice(3)}` : null,
-      title: `${pick(WORDS)} ${pick(WORDS)} ${index}`,
-      author: bookAuthors.join(", "),
-      authors: bookAuthors,
-      format: pick(FORMATS),
-      year: random() < 0.9 ? 1900 + Math.floor(random() * 125) : "—",
-      status: complete ? "Complete" : "Needs Metadata",
-      cover: null,
-      tags: TAGS.filter(() => random() < 0.12),
-      language: "en",
-      series: inSeries ? pick(series) : null,
-      seriesIndex: inSeries ? Math.ceil(random() * 12) : null,
-      genres: random() < 0.6 ? [pick(GENRES)] : [],
-      createdAt: 1_700_000_000_000 + index * 1000,
-    };
-  });
 }
 
 const baseCriteria: LibraryFilterCriteria = {
@@ -148,29 +110,6 @@ function scenarios(books: BookDisplay[]): Scenario[] {
       run: () => describeActiveLibraryFilters({ ...baseCriteria, query: "x", format: "epub", selectedTagIds: ["tag-1"] }),
     },
   ];
-}
-
-function measure(run: () => unknown, iterations: number) {
-  for (let warmup = 0; warmup < 5; warmup += 1) run();
-  const samples: number[] = [];
-  for (let iteration = 0; iteration < iterations; iteration += 1) {
-    const start = performance.now();
-    run();
-    samples.push(performance.now() - start);
-  }
-  samples.sort((left, right) => left - right);
-  const at = (quantile: number) =>
-    samples[Math.min(samples.length - 1, Math.floor(quantile * samples.length))];
-  return { median: at(0.5), p95: at(0.95), max: samples[samples.length - 1] };
-}
-
-/** Deterministic JPEG-like bytes (valid SOI marker, pseudo-random body). */
-function syntheticCover(size: number): Uint8Array<ArrayBuffer> {
-  const random = mulberry32(size);
-  const bytes = new Uint8Array(size);
-  for (let index = 0; index < size; index += 1) bytes[index] = Math.floor(random() * 256);
-  bytes.set([0xff, 0xd8, 0xff, 0xe0], 0);
-  return bytes;
 }
 
 type CoverResult = { scenario: string; median: number; p95: number; max: number; note: string };
@@ -251,26 +190,44 @@ async function coverScrollResult(size: number): Promise<CoverResult> {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const results: Array<{ size: number; scenario: string; median: number; p95: number; max: number }> = [];
+  const machine = machineInfo();
+  const results: Array<{ size: number; scenario: string } & Stats> = [];
+  const startup: StartupResult[] = [];
+  const scroll: ScrollResult[] = [];
+  const memory: MemoryResult[] = [];
 
   for (const size of args.sizes) {
     const books = generateBooks(size);
     for (const scenario of scenarios(books)) {
       results.push({ size, scenario: scenario.name, ...measure(() => scenario.run(books), args.iterations) });
     }
+    startup.push(measureStartup(size, books, args.iterations));
+    scroll.push(await measureScroll(size, books));
+    memory.push(measureMemory(size, books));
   }
 
   const covers = [...coverDecodeResults(args.iterations)];
   for (const size of args.sizes) covers.push(await coverScrollResult(size));
 
   if (args.json) {
-    console.log(JSON.stringify({ node: process.version, iterations: args.iterations, results, covers }, null, 2));
+    console.log(
+      JSON.stringify(
+        { node: process.version, machine, iterations: args.iterations, results, covers, startup, scroll, memory },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
   const format = (value: number) => value.toFixed(2).padStart(7);
+  const stat = (value: Stats) => `${format(value.median)} /${format(value.max)}`;
+  const mib = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MiB`;
   console.log(`Library model benchmark · node ${process.version} · ${args.iterations} iterations (+5 warm-up)`);
-  console.log("Times in ms (median / p95). Budget reference: one 60 Hz frame = 16.7 ms.\n");
+  console.log(
+    `Machine: ${machine.cpu}, ${machine.cores} cores, ${machine.memoryGiB} GiB, ${machine.os} (${machine.arch}), load ${machine.loadAverage.join(" ")}`,
+  );
+  console.log("Times in ms (median / max). Budget reference: one 60 Hz frame = 16.7 ms.\n");
   const names = [...new Set(results.map((result) => result.scenario))];
   const width = Math.max(...names.map((name) => name.length));
   console.log(
@@ -280,9 +237,30 @@ async function main() {
   for (const name of names) {
     const cells = args.sizes.map((size) => {
       const result = results.find((entry) => entry.size === size && entry.scenario === name);
-      return result ? `${format(result.median)} /${format(result.p95)}` : "".padEnd(18);
+      return result ? stat(result) : "".padEnd(18);
     });
     console.log(`${name.padEnd(width)} | ${cells.join(" | ")}`);
+  }
+
+  console.log("\nStartup, webview side (ms, median / max). Backend half: pnpm bench:check.\n");
+  for (const entry of startup) {
+    console.log(
+      `${String(entry.size).padStart(6)} items | parse + model ${stat(entry.parseAndModel)} | first viewport ${stat(entry.firstViewport)} | payload ${mib(entry.payloadBytes)}`,
+    );
+  }
+
+  console.log(`\nGrid scroll frame, headless (${VIEWPORT.width}×${VIEWPORT.height} grid; ms, median / max).\n`);
+  for (const entry of scroll) {
+    console.log(
+      `${String(entry.size).padStart(6)} items | frame ${stat(entry.frame)} | ${entry.steps} steps, ${entry.laneCount} lanes, ${entry.renderedCards.median} cards | covers started ${entry.coverRequestsStarted}, cancelled ${entry.coverRequestsCancelled}, peak ${entry.peakCacheEntries}`,
+    );
+  }
+
+  console.log("\nMemory of the loaded Library model (after GC).\n");
+  for (const entry of memory) {
+    console.log(
+      `${String(entry.size).padStart(6)} items | heap retained ${mib(entry.heapDeltaBytes)} | heap used ${mib(entry.heapUsedBytes)} | RSS ${mib(entry.rssBytes)}${entry.gcExposed ? "" : " (no --expose-gc: noisy)"}`,
+    );
   }
 
   console.log("\nCover delivery (issue #22). Times in ms (median / p95 / max).\n");

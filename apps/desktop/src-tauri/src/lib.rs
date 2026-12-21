@@ -1306,6 +1306,18 @@ fn enrich_author_metadata_sync(
 fn get_library_items_light(app: tauri::AppHandle) -> Result<Vec<LibraryItem>, String> {
     let started = Instant::now();
     let conn = open_db(&app)?;
+    let items = library_items_light_from_conn(&conn)?;
+    log::info!(
+        "perf:get_library_items_light count={} duration_ms={}",
+        items.len(),
+        started.elapsed().as_millis()
+    );
+    Ok(items)
+}
+
+/// The query behind `get_library_items_light`, the first call of a Library
+/// load. Split out so `library_bench` can run it against a fixture database.
+fn library_items_light_from_conn(conn: &Connection) -> Result<Vec<LibraryItem>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT items.id, items.title, items.published_year, items.created_at, \
@@ -1363,12 +1375,6 @@ fn get_library_items_light(app: tauri::AppHandle) -> Result<Vec<LibraryItem>, St
     for row in rows {
         items.push(row.map_err(|err| err.to_string())?);
     }
-    log::info!(
-        "perf:get_library_items_light count={} duration_ms={}",
-        items.len(),
-        started.elapsed().as_millis()
-    );
-
     Ok(items)
 }
 
@@ -1376,6 +1382,18 @@ fn get_library_items_light(app: tauri::AppHandle) -> Result<Vec<LibraryItem>, St
 fn get_library_item_facets(app: tauri::AppHandle) -> Result<Vec<LibraryItemFacet>, String> {
     let started = Instant::now();
     let conn = open_db(&app)?;
+    let facets = library_item_facets_from_conn(&conn)?;
+    log::info!(
+        "perf:get_library_item_facets count={} duration_ms={}",
+        facets.len(),
+        started.elapsed().as_millis()
+    );
+    Ok(facets)
+}
+
+/// The query behind `get_library_item_facets` (tags and ISBN, loaded right
+/// after the light items). Split out for `library_bench`.
+fn library_item_facets_from_conn(conn: &Connection) -> Result<Vec<LibraryItemFacet>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT items.id, \
@@ -1417,12 +1435,6 @@ fn get_library_item_facets(app: tauri::AppHandle) -> Result<Vec<LibraryItemFacet
     for row in rows {
         facets.push(row.map_err(|err| err.to_string())?);
     }
-    log::info!(
-        "perf:get_library_item_facets count={} duration_ms={}",
-        facets.len(),
-        started.elapsed().as_millis()
-    );
-
     Ok(facets)
 }
 
@@ -8468,7 +8480,13 @@ fn get_latest_organizer_log(app: tauri::AppHandle) -> Result<Option<OrganizerLog
 }
 
 fn open_db(app: &tauri::AppHandle) -> Result<Connection, String> {
-    let db_path = db_path(app)?;
+    open_db_at(&db_path(app)?)
+}
+
+/// Opens the Library database at `db_path` and applies pending migrations.
+/// Every command opens its connection this way; `library_bench` uses it to
+/// open a fixture database through the same path.
+fn open_db_at(db_path: &std::path::Path) -> Result<Connection, String> {
     let conn = Connection::open(db_path).map_err(|err| err.to_string())?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -13621,3 +13639,6 @@ pub fn run() {
 
 #[cfg(test)]
 mod batch_write_tests;
+
+#[cfg(test)]
+mod library_bench;

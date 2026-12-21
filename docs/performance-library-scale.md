@@ -1,17 +1,23 @@
 # Library performance at scale
 
-Status: measured on 2026-12-21. Refs #22 (cover delivery), #23 (benchmarks), #24 (server-side paging decision).
+Status: measured on 2026-12-21; scale benchmark and regression budgets added the same day. Refs #22 (cover delivery), #23 (benchmarks), #24 (server-side paging decision).
 
 This page records what Folio measures for large libraries, the decisions taken from those numbers, and the budget that would reopen server-side projection and paging (#24). It replaces the open questions in the older Dutch proposal, [performance-library-scale-proposal.md](performance-library-scale-proposal.md), for the parts it covers.
 
 ## How to reproduce
 
 ```sh
-pnpm bench:library                                    # 1k, 5k, 20k items, 30 iterations
+pnpm bench:library                                    # webview side, 1k, 5k, 20k items, 30 iterations
 pnpm bench:library -- --sizes 1000,5000,20000 --iterations 30 --json
+pnpm bench:check                                      # webview + backend, 1k/5k/20k, compared with the budgets
+pnpm bench:check -- --sizes 1000,5000                 # what CI runs
+pnpm bench:check -- --release                         # backend in the release profile (the product numbers)
+pnpm bench:check -- --json-out /tmp/folio-bench.json  # keep the raw results
 ```
 
-The script is `apps/desktop/scripts/bench-library.ts`. It generates deterministic synthetic libraries and synthetic cover bytes, so it uses no personal data. It runs the same pure functions the app runs: `filterLibraryBooks`, `sortLibraryBooks`, the cover payload decoder, `CoverCache` and `CoverLoader`.
+The webview script is `apps/desktop/scripts/bench-library.ts` (fixtures in `scripts/bench/fixtures.ts`, scale measurements in `scripts/bench/scale.ts`). It generates deterministic synthetic libraries and synthetic cover bytes, so it uses no personal data. It runs the same pure functions the app runs: `filterLibraryBooks`, `sortLibraryBooks`, `mergeLibraryItemFacets`, `libraryItemToBookDisplay`, the grid virtualizer, `BookCard`, the cover payload decoder, `CoverCache` and `CoverLoader`.
+
+The backend benchmark is the ignored Rust test `library_bench::measure_library_scale` (`apps/desktop/src-tauri/src/library_bench.rs`). `pnpm bench:check` runs both, then compares them with `apps/desktop/scripts/bench-budgets.json` and exits 1 when a budget is exceeded. It needs no display, GPU or Tauri window.
 
 ## Library model (filter, search, sort)
 
@@ -87,13 +93,111 @@ The scroll simulation moves a 60-cover viewport from top to bottom in steps of 2
 
 In summary, the raw path removes about 99% of the webview decode cost and 72% of the IPC payload per cover. In a fast scroll, most requests are cancelled before they reach the backend. Cover memory is bounded no matter how large the library is.
 
+## Scale benchmark (#23)
+
+### Fixtures
+
+Both halves build the same kind of Library from a fixed seed (23, mulberry32), at 1k, 5k and 20k books:
+
+- **Backend** (`library_bench::build_fixture`): a fresh SQLite database in a temp directory, opened through `open_db_at`, so every migration runs. Each book has one active file (5% have a second format), one or two authors from a pool of `max(50, n/8)`, tags from a pool of 12 (12% chance each), a 13-digit ISBN for 70%, a genre for 60%, a series for 35% and a cover row for 90%. The cover rows point round-robin at 200 synthetic JPEG-like files of 30–120 KB, so a 20k fixture stays near 30 MB on disk instead of gigabytes. The directory is removed when the fixture is dropped. Nothing touches the real app-data directory.
+- **Webview** (`scripts/bench/fixtures.ts`): the same distributions as book rows, plus IPC payloads shaped like the Rust serialization of `get_library_items_light` and `get_library_item_facets`.
+
+Nothing generated is committed; only the generators are. `fixture_is_deterministic_and_loads_through_the_command_queries` (part of `cargo test`) checks that two builds with the same seed give the same payload and that the temp directory is removed.
+
+### What each metric measures
+
+| metric | path | headless proxy for |
+|---|---|---|
+| Startup, backend | `open_db_at`, `library_items_light_from_conn`, `library_item_facets_from_conn`, `serde_json::to_vec` of both. These are the two calls `useLibraryData` makes before the first paint, with the same SQL as the commands | the backend half of startup |
+| Query, items / facets | each SQL query alone, on an open connection | the database query cost |
+| Startup, webview: parse + model | `JSON.parse` of both payloads, `mergeLibraryItemFacets`, `libraryItemToBookDisplay`, then filter and sort with no criteria (the first Result set) | the webview half of startup up to React state |
+| Startup, webview: first viewport | mount the grid virtualizer (`@tanstack/react-virtual`, 1120×760 grid, 6 lanes) and render the first rows of `BookCard` to a string | the first render |
+| Startup, headless total | the three startup numbers added up (medians summed; worst cases summed) | startup without Tauri boot, webview boot or IPC transfer |
+| Filter/search per keystroke | the worst of the search, format, status, tag, author and prune scenarios in the table above | filtering |
+| Full re-sort | the worst of the title, author and year sorts | sorting |
+| Scroll frame, headless | per step of one row, top to bottom (at most 400 steps): virtualizer range update through its offset observer, visible ids, `CoverCache.setProtected`, `CoverLoader.setVisible`, and rendering the visible cards (about 66) with `renderToStaticMarkup` | scrolling and rendering, without layout, paint or image decode |
+| Cover cache/loader viewport update | the #22 scroll simulation (60 visible, steps of 20) | cover scheduling cost |
+| Cover load, one / viewport | the stored-cover branch of `get_cover_blob_sync`: `open_db_at`, `latest_cover_path`, `cover_blob_from_path`, `cover_response_body`. A viewport is 60 covers spread over the Library, read one after another (the app runs 4 in flight, so a real viewport finishes sooner). Files are in the OS page cache after warm-up | cover loading on a warm disk |
+| IPC payload | bytes of the two JSON responses | data volume across IPC |
+| Memory: JS heap retained | heap held by the merged items plus book rows after a forced GC (`--expose-gc`) | webview memory of the Library model |
+| Memory: backend RSS | process RSS (`ps`) right after a load, for the whole test process | backend memory, as a leak guard only |
+
+### Measured numbers
+
+Machine: Apple M3 Pro, 12 cores, 36 GiB, macOS 27.3 (Darwin 27.3.0, arm64), Node 22.22.3, rustc 1.93.0. 20 iterations per metric after warm-up. Other agents were building on the same machine (1-minute load average 3–4, 5-minute 10–11), so treat small differences as noise. Run: `pnpm bench:check -- --release` on 2026-12-21. Each cell is median / worst case (max); single numbers are deterministic or single readings.
+
+| metric | unit | 1k | 5k | 20k | budget 1k | budget 5k | budget 20k |
+|---|---|---|---|---|---|---|---|
+| Startup, backend: open DB + items + facets + JSON | ms | 5.68 / 6.93 | 28.9 / 31.2 | 120 / 177 | 25 / 50 | 120 / 250 | 500 / 1000 |
+| Query: `get_library_items_light` SQL | ms | 2.68 / 3.38 | 14.9 / 16.6 | 61.4 / 66.3 | 12 / 25 | 60 / 120 | 300 / 600 |
+| Query: `get_library_item_facets` SQL | ms | 2.03 / 2.11 | 11.0 / 11.6 | 49.0 / 55.7 | 10 / 25 | 50 / 100 | 200 / 400 |
+| Startup, webview: parse + book rows + first Result set | ms | 1.10 / 1.81 | 6.50 / 7.95 | 30.4 / 49.7 | 5 / 25 | 30 / 60 | 150 / 300 |
+| Startup, webview: mount virtualizer + first viewport | ms | 1.70 / 12.2 | 1.80 / 10.5 | 1.75 / 15.7 | 10 / 60 | 10 / 50 | 10 / 50 |
+| **Startup, headless total** | ms | 8.48 / 21.0 | 37.2 / 49.7 | 152 / 242 | 40 / 100 | 150 / 300 | 800 / 1000 |
+| Filter/search per keystroke (worst scenario) | ms | 0.15 / 1.30 | 0.76 / 1.03 | 3.39 / 4.19 | 0.8 / 25 | 4 / 25 | 15 / 30 |
+| Full re-sort (worst of title/author/year) | ms | 0.45 / 0.53 | 3.26 / 4.74 | 15.6 / 18.6 | 2 / 25 | 15 / 30 | 80 / 200 |
+| Scroll frame, headless | ms | 2.59 / 3.24 | 2.59 / 14.9 | 2.57 / 15.0 | 12 / 25 | 12 / 80 | 12 / 80 |
+| Cover cache/loader viewport update | ms | 0.02 / 0.07 | 0.01 / 0.04 | 0.01 / 1.21 | 0.5 / 25 | 0.5 / 25 | 0.5 / 25 |
+| Cover load: one stored cover | ms | 0.23 / 0.58 | 0.24 / 0.30 | 0.22 / 0.51 | 1 / 25 | 1 / 25 | 1 / 25 |
+| Cover load: 60-cover viewport, sequential | ms | 13.7 / 15.7 | 14.3 / 15.0 | 13.5 / 14.4 | 60 / 120 | 60 / 120 | 60 / 120 |
+| IPC payload: items + facets JSON | MiB | 0.46 | 2.30 | 9.29 | 0.6 | 3 | 12 |
+| Memory: JS heap retained by the Library model | MiB | 0.94 | 4.78 | 19.2 | 2 | 12 | 40 |
+| Memory: backend process RSS after load | MiB | 12.4 | 22.1 | 108 | 80 | 80 | 512 |
+
+The backend in the `test` profile (the unoptimized debug binary that `cargo test` builds, which is what CI measures) is 2.5–4× slower. In the same session it measured: startup, backend 24.2 / 25.4, 115 / 120 and 483 / 511 ms; items query 7.17 / 10.3, 41.5 / 43.7 and 164 / 185 ms; one cover 0.44 / 0.67, 0.41 / 0.48 and 0.41 / 0.55 ms; headless total 27.1 / 39.2, 124 / 135 and 513 / 569 ms (1k, 5k, 20k). The webview numbers do not depend on the Rust profile. The `test` budgets are in `bench-budgets.json`.
+
+What the numbers say:
+
+- Startup scales linearly and is dominated by the two SQL queries and the JSON round trip. At 20k the headless total is about 150 ms, well inside the 1 s budget below. Tauri and webview boot are not included.
+- The worst-case scroll frame (about 15 ms at 5k and 20k) is a GC pause during the run, not a per-step cost. The median frame stays at about 2.6 ms at every size, because virtualization bounds the work to about 66 cards.
+- Backend RSS at 20k varied between 76 and 237 MiB across identical runs. It measures the whole test process, including allocator memory kept from earlier sizes, so it serves only as a leak guard.
+
+### Regression budgets and headroom
+
+`apps/desktop/scripts/bench-budgets.json` holds a median and a worst-case budget per metric and size. Webview metrics have one set (`node`); backend metrics have one for the `test` profile and one for `release`. `pnpm bench:check` fails when either the median or the worst case is over.
+
+How the budgets were set, from the worst median and worst max seen across four runs on the machine above (two per Rust profile):
+
+- **Timing medians: about 4×, rounded up**, with a floor of 0.5 ms. GitHub's `ubuntu-latest` runners have 4 vCPUs and are slower per core than an M3 Pro (an estimate of 1.5–2.5× for single-threaded JS, SQLite and Rust). They also share hardware with other jobs. 4× leaves room for both, so a run fails only on a real regression of roughly 1.6× or more on CI, or about 4× on a dev machine. Medians barely moved between runs (well under 10%), so the median is the signal to trust.
+- **Timing worst cases: about 4× the worst max, at least 2× the median budget, and never under 25 ms.** One GC pause or scheduler hiccup can cost 10–20 ms at any size, so a single sample must not fail CI on its own.
+- **IPC payload: 1.25×.** The payload is deterministic, so 25% growth means the response shape changed.
+- **JS heap retained: 2×.** This is nearly deterministic; doubling means the row model grew.
+- **Backend RSS: 80 MiB at 1k/5k, 512 MiB at 20k.** A loose leak guard because the reading is process-wide and noisy (see above).
+- One exception to the rule: the release headless total at 20k has a worst-case budget of 1000 ms, not 2000 ms, so it matches the 1 s product budget below.
+
+These are **regression** budgets. They catch a change that makes things clearly slower. They are not the user-facing targets. Those are the product budgets in the next section, judged on an Apple Silicon machine in the release profile. Once CI has a few runs, read the real runner numbers from the `Library scale budgets` step log and tighten the budgets if they turn out loose.
+
+### What runs in CI and what runs by hand
+
+- **CI** (`.github/workflows/ci.yml`, step `Library scale budgets`): `pnpm bench:check -- --sizes 1000,5000`. It runs after `pnpm check`, so the Rust benchmark reuses the debug test binary that `cargo test` already built and adds no compile time. It takes about 12 s on the machine above; expect under a minute on a runner.
+- **By hand**: 20k (`pnpm bench:check`), and the release profile (`pnpm bench:check -- --release`, about 2 minutes of extra build the first time). Leaving 20k out keeps CI fast: the 20k debug backend alone takes about 25 s locally. Leaving release out avoids a second full Rust build on every push.
+
+### Not measured headless (needs the Tauri window)
+
+These need the mounted Tauri window, a webview with layout and a GPU, so they stay out of CI. They have not been measured; no numbers are claimed for them:
+
+- **Real startup**: process launch, Tauri and webview boot, splash screen, IPC transfer time of the 2–9 MiB payloads, and React commit into the DOM.
+- **Real scrolling and rendering**: layout, paint, compositing and image decode per frame. The headless scroll frame above covers only the JavaScript part.
+- **Real cover loading**: a cold disk, the 4-in-flight concurrency over real IPC, and embedded-cover seeding (`maybe_seed_embedded_cover_for_item`, which opens the EPUB).
+- **Webview process memory** (WKWebView or WebKitGTK RSS) and the backend process RSS in the running app.
+
+How to measure them by hand, with a scratch app-data directory and never the real Library:
+
+1. Build a release app: `pnpm -C apps/desktop build:tauri`.
+2. Keep a fixture: `FOLIO_BENCH_FIXTURE_DIR=/tmp/folio-fixtures FOLIO_BENCH_SIZES=20000 cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib library_bench::measure_library_scale -- --ignored --nocapture`. This leaves `/tmp/folio-fixtures/library-20000/folio.db` and its `covers/`; the directory must not exist yet. The files that books point to do not exist, so leave the Library Health and Organizer views alone. Put the database at `folio.db` in the app-data directory of a separate macOS user account, or of a copy of the app with a different bundle identifier, so the real Library is never opened or overwritten.
+3. Launch the app and read the `[perf] initialLoad quick lightItems=… durationMs=…` and `[perf] hydrateLibraryFacets …` lines in the webview console (Safari Web Inspector on macOS). Also read the `perf:get_library_items_light` and `perf:get_library_item_facets` lines in the Rust log.
+4. For frames, record a timeline in Web Inspector while you scroll the grid from top to bottom, and note the median and worst frame.
+5. For memory, read the RSS of the app process and the WebContent process in Activity Monitor after the first load and after a full scroll.
+
+Report those numbers here next to the headless ones, with the machine.
+
 ## Server-side projection and paging (#24): not now
 
 **Decision:** keep filtering, sorting and projection in the webview. Every per-keystroke scenario at 20k books stays under 4 ms at p95, and a full text re-sort at 20k takes about one frame at the median (14.6–16.2 ms; about 20 ms under heavy load) and stays well inside the 50 ms reorder budget, even under load. Cover memory no longer grows with library size. Moving these across the backend boundary would add IPC round trips, and would make Batch selection and facet correctness across pages harder (see CONTEXT.md: *Batch selection* may include books outside the Result set). Nothing measured justifies that cost.
 
 ### Budget that reopens #24
 
-Use `pnpm bench:library` on an Apple Silicon development machine with no other builds running. Reopen #24 when **any** of these is exceeded in two consecutive runs:
+Use `pnpm bench:library` (and `pnpm bench:check -- --release` for startup) on an Apple Silicon development machine with no other builds running. Reopen #24 when **any** of these is exceeded in two consecutive runs:
 
 | budget | threshold | today at 20k |
 |---|---|---|
@@ -101,12 +205,10 @@ Use `pnpm bench:library` on an Apple Silicon development machine with no other b
 | One-off reorder (any sort over all books), p95 | **> 50 ms** at the largest supported size | 15.7–17.4 ms; up to 37.8 ms under heavy load |
 | Supported library size | The supported target grows beyond **20k books** and either budget above fails at the new size | 20k |
 | Cover cache | Peak exceeds `COVER_CACHE_MAX_ENTRIES`/`COVER_CACHE_MAX_BYTES` outside the documented viewport overflow | 400 entries / 78 MiB |
-| Initial library load (`get_library_items` plus first render), measured in the app | **> 1 s** at 20k books | not yet measured (see below) |
+| Initial library load (`get_library_items_light` + `get_library_item_facets` plus first render), measured in the app | **> 1 s** at 20k books | not measured in the app; headless proxy 152 / 242 ms (median / max, release) |
 
 If a budget fails, first try a client-side fix, as PR #42 did with the collator. Reach for backend paging only when the bottleneck is data volume across IPC rather than an algorithm.
 
-### Not yet measured (#23 remainder)
+### Not yet measured
 
-- Startup and `get_library_items` payload size and parse time at 1k/5k/20k. This needs a synthetic SQLite fixture and the Tauri runtime.
-- Real scrolling, rendering and image decode in the webview. The grid and list are virtualised, so DOM work is bounded by the viewport, but frame times need a browser with layout.
-- Process memory (RSS). The cover cache bound above is the only memory number measured so far.
+The scale benchmark above covers startup, query, filtering, a scroll proxy, cover loading and memory headlessly. What still needs the running app is listed under [Not measured headless](#not-measured-headless-needs-the-tauri-window).

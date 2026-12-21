@@ -89,3 +89,10 @@ jobs:
 
       - name: Organizer and Settings route tests
         run: pnpm test:organizer-settings
+
+      # Library scale budgets (issue #23) at 1k and 5k books. Runs after
+      # `pnpm check`, so the Rust benchmark reuses the debug test binary that
+      # `cargo test` already built (budget profile "test"). 20k and the
+      # release profile are manual: see docs/performance-library-scale.md.
+      - name: Library scale budgets
+        run: pnpm bench:check -- --sizes 1000,5000

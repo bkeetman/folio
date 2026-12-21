@@ -12,6 +12,7 @@ import {
   type LibraryEntityRef,
   type LibraryWorkspaceStore,
 } from "./library-workspace";
+import { libraryItemToBookDisplay } from "./library-load";
 import { readInitialLibrarySort } from "./useLibraryRouteState";
 
 type SampleBook = {
@@ -136,23 +137,10 @@ export function useLibraryFeature({
   const allBooks = useMemo<BookDisplay[]>(
     () =>
       isDesktop
-        ? libraryItems.map((item) => ({
-            id: item.id,
-            isbn: item.isbn,
-            title: item.title ?? "Untitled",
-            author: item.authors.length ? item.authors.join(", ") : "Unknown",
-            authors: item.authors,
-            format: item.formats[0] ?? "FILE",
-            year: item.published_year ?? "—",
-            status: item.title && item.authors.length ? "Complete" : "Needs Metadata",
-            cover: typeof coverOverrides[item.id] === "string" ? coverOverrides[item.id] : null,
-            tags: item.tags ?? [],
-            language: item.language ?? null,
-            series: item.series ?? null,
-            seriesIndex: item.series_index ?? null,
-            genres: item.genres ?? [],
-            createdAt: item.created_at,
-          }))
+        ? libraryItems.map((item) => {
+            const cover = coverOverrides[item.id];
+            return libraryItemToBookDisplay(item, typeof cover === "string" ? cover : null);
+          })
         : sampleBooks.map((book, index) => ({
             ...book,
             authors: [book.author],
