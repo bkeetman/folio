@@ -8,6 +8,12 @@ import { AuthorsView } from "../../sections/AuthorsView";
 import { CategoriesView } from "../../sections/CategoriesView";
 import { LibraryView } from "../../sections/LibraryView";
 import { SeriesView } from "../../sections/SeriesView";
+import {
+  clearLibraryFilters,
+  describeActiveLibraryFilters,
+  removeActiveLibraryFilter,
+} from "./active-filters";
+import type { LibraryFilterCriteria } from "./library-model";
 import type { LibraryFeature } from "./useLibraryFeature";
 import { useLibraryRouteState } from "./useLibraryRouteState";
 
@@ -134,6 +140,27 @@ function LibraryBooksRoute({
     selectedGenres: feature.selectedGenres,
   });
   const clearRouteSelection = () => route.clearSelection();
+  const criteria: LibraryFilterCriteria = {
+    format: route.libraryFormat,
+    status: route.libraryStatus,
+    query: route.queryInput,
+    selectedTagIds: route.selectedTagIds,
+    selectedAuthorNames: feature.selectedAuthorNames,
+    selectedSeries: feature.selectedSeries,
+    selectedGenres: feature.selectedGenres,
+  };
+  const applyCriteria = (next: LibraryFilterCriteria) => {
+    clearRouteSelection();
+    if (next.query !== criteria.query) route.setQueryInput(next.query);
+    if (next.format !== criteria.format) route.setLibraryFormat(next.format);
+    if (next.status !== criteria.status) route.setLibraryStatus(next.status);
+    if (next.selectedTagIds !== criteria.selectedTagIds) route.setSelectedTagIds(next.selectedTagIds);
+    if (next.selectedAuthorNames !== criteria.selectedAuthorNames) {
+      feature.setSelectedAuthorNames(next.selectedAuthorNames);
+    }
+    if (next.selectedSeries !== criteria.selectedSeries) feature.setSelectedSeries(next.selectedSeries);
+    if (next.selectedGenres !== criteria.selectedGenres) feature.setSelectedGenres(next.selectedGenres);
+  };
 
   return (
     <LibraryView
@@ -169,21 +196,10 @@ function LibraryBooksRoute({
       clearCoverOverride={clearCoverOverride}
       onVisibleItemIdsChange={onVisibleItemIdsChange}
       scrollContainerRef={scrollContainerRef}
-      selectedAuthorNames={feature.selectedAuthorNames}
-      setSelectedAuthorNames={(value) => {
-        clearRouteSelection();
-        feature.setSelectedAuthorNames(value);
-      }}
-      selectedSeries={feature.selectedSeries}
-      setSelectedSeries={(value) => {
-        clearRouteSelection();
-        feature.setSelectedSeries(value);
-      }}
-      selectedGenres={feature.selectedGenres}
-      setSelectedGenres={(value) => {
-        clearRouteSelection();
-        feature.setSelectedGenres(value);
-      }}
+      activeFilters={describeActiveLibraryFilters(criteria)}
+      totalBookCount={feature.allBooks.length}
+      onRemoveFilter={(filter) => applyCriteria(removeActiveLibraryFilter(criteria, filter))}
+      onClearFilters={() => applyCriteria(clearLibraryFilters())}
       enrichingItems={enrichingItems}
     />
   );

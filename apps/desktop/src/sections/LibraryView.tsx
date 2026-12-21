@@ -1,10 +1,11 @@
-import { Filter, X } from "lucide-react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LibraryGrid } from "../components/LibraryGrid";
 import { BatchOperationsBar } from "../components/library/BatchOperationsBar";
+import { ActiveFilterRow } from "../components/library/ActiveFilterRow";
 import { LibraryToolbar } from "../components/library/LibraryToolbar";
+import type { ActiveLibraryFilter } from "../features/library/active-filters";
 import type {
   BatchMetadataUpdatePayload,
   BookDisplay,
@@ -44,12 +45,10 @@ type LibraryViewProps = {
   onVisibleItemIdsChange: (ids: string[]) => void;
   scrollContainerRef: RefObject<HTMLElement | null>;
   // Active navigation filters
-  selectedAuthorNames: string[];
-  setSelectedAuthorNames: Dispatch<SetStateAction<string[]>>;
-  selectedSeries: string[];
-  setSelectedSeries: Dispatch<SetStateAction<string[]>>;
-  selectedGenres: string[];
-  setSelectedGenres: Dispatch<SetStateAction<string[]>>;
+  activeFilters: ActiveLibraryFilter[];
+  totalBookCount: number;
+  onRemoveFilter: (filter: ActiveLibraryFilter) => void;
+  onClearFilters: () => void;
   enrichingItems: Set<string>;
 };
 
@@ -82,83 +81,27 @@ export function LibraryView({
   clearCoverOverride,
   onVisibleItemIdsChange,
   scrollContainerRef,
-  selectedAuthorNames,
-  setSelectedAuthorNames,
-  selectedSeries,
-  setSelectedSeries,
-  selectedGenres,
-  setSelectedGenres,
+  activeFilters,
+  totalBookCount,
+  onRemoveFilter,
+  onClearFilters,
   enrichingItems,
 }: LibraryViewProps) {
   const { t } = useTranslation();
   const [batchPanelOpen, setBatchPanelOpen] = useState(false);
 
-  const hasActiveFilter =
-    selectedAuthorNames.length > 0 || selectedSeries.length > 0 || selectedGenres.length > 0;
   const selectedBatchCount = selectedBatchItemIds.size;
 
   return (
     <>
-      {/* Active Filter Bar (Navigation Filters) */}
-      {hasActiveFilter && (
-        <div className="flex items-center gap-2 rounded-lg border-[var(--app-accent)] border-opacity-20 bg-app-accent/5 px-3 py-2 mb-2">
-          <Filter size={14} className="text-app-accent" />
-          <div className="flex flex-wrap gap-2 text-xs">
-            {selectedAuthorNames.map((name) => (
-              <span
-                key={name}
-                className="inline-flex items-center gap-1 rounded bg-app-surface/80 px-1.5 py-0.5 shadow-sm border-[var(--app-accent)] border-opacity-20 text-app-ink"
-              >
-                <span className="text-app-ink-muted">{t("library.authorPrefix")}</span> {name}
-                <button
-                  className="ml-0.5 text-app-accent hover:text-app-accent-strong"
-                  onClick={() => setSelectedAuthorNames((prev) => prev.filter((n) => n !== name))}
-                >
-                  <X size={12} />
-                </button>
-              </span>
-            ))}
-            {selectedSeries.map((name) => (
-              <span
-                key={name}
-                className="inline-flex items-center gap-1 rounded bg-app-surface/80 px-1.5 py-0.5 shadow-sm border-[var(--app-accent)] border-opacity-20 text-app-ink"
-              >
-                <span className="text-app-ink-muted">{t("library.seriesPrefix")}</span> {name}
-                <button
-                  className="ml-0.5 text-app-accent hover:text-app-accent-strong"
-                  onClick={() => setSelectedSeries((prev) => prev.filter((n) => n !== name))}
-                >
-                  <X size={12} />
-                </button>
-              </span>
-            ))}
-            {selectedGenres.map((name) => (
-              <span
-                key={name}
-                className="inline-flex items-center gap-1 rounded bg-app-surface/80 px-1.5 py-0.5 shadow-sm border-[var(--app-accent)] border-opacity-20 text-app-ink"
-              >
-                <span className="text-app-ink-muted">{t("library.categoryPrefix")}</span> {name}
-                <button
-                  className="ml-0.5 text-app-accent hover:text-app-accent-strong"
-                  onClick={() => setSelectedGenres((prev) => prev.filter((n) => n !== name))}
-                >
-                  <X size={12} />
-                </button>
-              </span>
-            ))}
-            <button
-              className="ml-2 text-app-ink-muted hover:text-app-accent underline decoration-dotted underline-offset-2"
-              onClick={() => {
-                setSelectedAuthorNames([]);
-                setSelectedSeries([]);
-                setSelectedGenres([]);
-              }}
-            >
-              {t("library.clearAll")}
-            </button>
-          </div>
-        </div>
-      )}
+      <ActiveFilterRow
+        filters={activeFilters}
+        resultCount={filteredBooks.length}
+        totalCount={totalBookCount}
+        tags={tags}
+        onRemove={onRemoveFilter}
+        onClearAll={onClearFilters}
+      />
 
       {/* Main Toolbar */}
       <LibraryToolbar
