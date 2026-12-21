@@ -13,7 +13,14 @@ import { confirm, invoke, isTauri, open } from "./platform/native";
 import { OperationStatusPanel } from "./components/OperationStatusPanel";
 import { SyncConfirmDialog } from "./components/SyncConfirmDialog";
 import { useChangesFeature } from "./features/changes/useChangesFeature";
-import { useLibraryFeature } from "./features/library/useLibraryFeature";
+import {
+  isLibraryBooksView,
+  resolveViewScrollTarget,
+} from "./features/library/library-workspace";
+import {
+  useLibraryFeature,
+  useLibraryWorkspaceStore,
+} from "./features/library/useLibraryFeature";
 import { useCoverOverrides } from "./hooks/useCoverOverrides";
 import { useEreader } from "./hooks/useEreader";
 import { useLibraryData } from "./hooks/useLibraryData";
@@ -127,8 +134,7 @@ function App() {
   const [editDetailsVersion, setEditDetailsVersion] = useState(0);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const savedScrollByViewRef = useRef<Partial<Record<View, number>>>({});
-  const pendingScrollRestoreRef = useRef<{ view: View; top: number } | null>(null);
-  const editReturnScrollRef = useRef<{ view: View; top: number } | null>(null);
+  const pendingScrollRestoreViewRef = useRef<View | null>(null);
   const scrollRestoreRafRef = useRef<number | null>(null);
   const [inspectorWidth, setInspectorWidth] = useState<number>(readInitialInspectorWidth);
   const [inspectorResizing, setInspectorResizing] = useState(false);
@@ -154,6 +160,7 @@ function App() {
   const [newTagColor, setNewTagColor] = useState(TAG_COLORS[0].value);
 
   const operations = useOperationCoordinator();
+  const libraryWorkspace = useLibraryWorkspaceStore();
 
   const setViewWithTransition = useCallback<Dispatch<SetStateAction<View>>>(
     (nextView) => {
@@ -165,38 +172,24 @@ function App() {
 
       const scrollContainer = mainScrollRef.current;
       if (scrollContainer) {
-        savedScrollByViewRef.current[view] = scrollContainer.scrollTop;
-      }
-
-      // Restore previous scroll position for views that were already visited.
-      const editReturnTarget = editReturnScrollRef.current;
-      if (
-        view === "edit" &&
-        editReturnTarget &&
-        editReturnTarget.view === resolvedView
-      ) {
-        pendingScrollRestoreRef.current = {
-          view: resolvedView,
-          top: editReturnTarget.top,
-        };
-      } else {
-        const savedTop = savedScrollByViewRef.current[resolvedView];
-        if (typeof savedTop === "number") {
-          pendingScrollRestoreRef.current = { view: resolvedView, top: savedTop };
+        // The books route keeps its return position in the Library workspace,
+        // so every route → Books return (and a drill-down reset) is one rule.
+        if (isLibraryBooksView(view)) {
+          libraryWorkspace.dispatch({ type: "setReturnPosition", top: scrollContainer.scrollTop });
         } else {
-          pendingScrollRestoreRef.current = null;
+          savedScrollByViewRef.current[view] = scrollContainer.scrollTop;
         }
       }
-      if (view !== "edit") {
-        editReturnScrollRef.current = null;
-      }
+      // Restore on arrival (see the layout effect below); navigations that
+      // bypass this helper start at the top.
+      pendingScrollRestoreViewRef.current = resolvedView;
 
       setPendingView(resolvedView);
       startViewTransition(() => {
         setView(resolvedView);
       });
     },
-    [startViewTransition, view]
+    [libraryWorkspace, startViewTransition, view]
   );
 
   const restoreScrollPosition = useCallback((top: number) => {
@@ -290,6 +283,7 @@ function App() {
     isDesktop,
     sampleBooks,
     tags,
+    workspace: libraryWorkspace,
   });
   const {
     selectedItemId,
@@ -753,17 +747,22 @@ function App() {
   useLayoutEffect(() => {
     const scrollContainer = mainScrollRef.current;
     if (!scrollContainer) return;
-    const pendingRestore = pendingScrollRestoreRef.current;
-    if (pendingRestore && pendingRestore.view === view) {
-      restoreScrollPosition(pendingRestore.top);
-      pendingScrollRestoreRef.current = null;
-      if (editReturnScrollRef.current?.view === view) {
-        editReturnScrollRef.current = null;
+    if (pendingScrollRestoreViewRef.current === view) {
+      pendingScrollRestoreViewRef.current = null;
+      // Resolved on arrival so a drill-down dispatched around the navigation
+      // (which resets the books return position) always wins.
+      const top = resolveViewScrollTarget(
+        view,
+        savedScrollByViewRef.current,
+        libraryWorkspace.getState().returnScrollTop,
+      );
+      if (top > 0) {
+        restoreScrollPosition(top);
+        return;
       }
-      return;
     }
     scrollContainer.scrollTo({ top: 0, behavior: "auto" });
-  }, [restoreScrollPosition, view]);
+  }, [libraryWorkspace, restoreScrollPosition, view]);
 
   useEffect(() => {
     return () => {
@@ -1092,8 +1091,6 @@ function App() {
             })() : null}
             onQueueEreaderAdd={(itemId) => void handleQueueEreaderAdd(itemId)}
             onNavigateToEdit={() => {
-              const currentTop = mainScrollRef.current?.scrollTop ?? 0;
-              editReturnScrollRef.current = { view, top: currentTop };
               setPreviousView(view);
               setViewWithTransition("edit");
             }}
