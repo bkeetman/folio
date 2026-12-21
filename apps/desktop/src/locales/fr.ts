@@ -9,7 +9,6 @@ export const frTranslation = {
     "replace": "Remplacer",
     "rename": "Choisir un autre nom",
     "cancel": "Annuler",
-
     "title": "Écrans de veille",
     "caveat": "Expérimental : aucun test matériel. Activez Afficher la lecture en cours sur Kobo ; modèles et micrologiciels varient. Éjectez après export.",
     "design": "Motif",
@@ -25,12 +24,12 @@ export const frTranslation = {
     "working": "Export en cours…",
     "preview": "Aperçu en niveaux de gris",
     "saved": "Enregistré : {{path}}",
-    "conflict": "Ce nom existe. Choisissez un autre nom pour préserver le fichier.",
     "invalid_name": "Utilisez lettres, chiffres, tirets ou traits de soulignement (1–80 caractères).",
     "invalid_image": "Choisissez un PNG ou JPEG valide de moins de 32 Mo.",
+    "too_large": "Image trop grande. Utilisez au plus 10 000 pixels par côté et 40 mégapixels.",
     "write_failed": "Échec d’écriture ; vérifiez la destination avant de réessayer.",
     "unavailable": "Destination indisponible. Vérifiez le Kobo ou choisissez un dossier."
-},
+  },
 
   topbar: {
     ...enTranslation.topbar,

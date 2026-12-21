@@ -6,7 +6,6 @@ export const enTranslation = {
     "replace": "Replace",
     "rename": "Choose another name",
     "cancel": "Cancel",
-
     "title": "Sleep screens",
     "caveat": "Experimental: no hardware tested. Enable Show current read on your Kobo; firmware and models differ. Safely eject after export.",
     "design": "Design",
@@ -22,12 +21,12 @@ export const enTranslation = {
     "working": "Exporting…",
     "preview": "Greyscale preview",
     "saved": "Saved: {{path}}",
-    "conflict": "This filename exists. Choose another name to preserve it.",
     "invalid_name": "Use letters, numbers, hyphens or underscores (1–80 characters).",
     "invalid_image": "Choose a valid PNG or JPEG under 32 MB.",
+    "too_large": "Image is too large. Use at most 10,000 pixels per side and 40 megapixels.",
     "write_failed": "Writing failed; inspect the destination before retrying.",
     "unavailable": "Destination unavailable. Check the connected Kobo or choose a folder."
-},
+  },
 
       topbar: {
         noRecentActivity: "No recent activity",

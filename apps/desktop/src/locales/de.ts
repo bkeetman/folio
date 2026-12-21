@@ -9,7 +9,6 @@ export const deTranslation = {
     "replace": "Ersetzen",
     "rename": "Anderen Namen wählen",
     "cancel": "Abbrechen",
-
     "title": "Ruhebilder",
     "caveat": "Experimentell: nicht an Hardware getestet. Aktiviere Aktuelles Buch anzeigen auf dem Kobo; Modelle und Firmware unterscheiden sich. Nach dem Export sicher auswerfen.",
     "design": "Entwurf",
@@ -25,12 +24,12 @@ export const deTranslation = {
     "working": "Export läuft…",
     "preview": "Graustufenvorschau",
     "saved": "Gespeichert: {{path}}",
-    "conflict": "Dieser Name existiert. Wähle einen anderen Namen, um die Datei zu erhalten.",
     "invalid_name": "Buchstaben, Zahlen, Bindestriche oder Unterstriche verwenden (1–80 Zeichen).",
     "invalid_image": "Gültiges PNG oder JPEG unter 32 MB wählen.",
+    "too_large": "Bild ist zu groß. Höchstens 10.000 Pixel pro Seite und 40 Megapixel verwenden.",
     "write_failed": "Schreiben fehlgeschlagen; Ziel vor erneutem Versuch prüfen.",
     "unavailable": "Ziel nicht verfügbar. Kobo prüfen oder Ordner wählen."
-},
+  },
 
   topbar: {
     ...enTranslation.topbar,

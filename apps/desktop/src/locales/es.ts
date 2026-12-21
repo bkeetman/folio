@@ -9,7 +9,6 @@ export const esTranslation = {
     "replace": "Reemplazar",
     "rename": "Elegir otro nombre",
     "cancel": "Cancelar",
-
     "title": "Pantallas de reposo",
     "caveat": "Experimental: sin pruebas en hardware. Activa Mostrar lectura actual en Kobo; los modelos y el firmware varían. Expulsa tras exportar.",
     "design": "Diseño",
@@ -25,12 +24,12 @@ export const esTranslation = {
     "working": "Exportando…",
     "preview": "Vista previa en gris",
     "saved": "Guardado: {{path}}",
-    "conflict": "Este nombre existe. Elige otro para conservar el archivo.",
     "invalid_name": "Usa letras, números, guiones o guiones bajos (1–80 caracteres).",
     "invalid_image": "Elige un PNG o JPEG válido de menos de 32 MB.",
+    "too_large": "La imagen es demasiado grande. Usa como máximo 10.000 píxeles por lado y 40 megapíxeles.",
     "write_failed": "Error de escritura; revisa el destino antes de reintentar.",
     "unavailable": "Destino no disponible. Revisa Kobo o elige una carpeta."
-},
+  },
 
   topbar: {
     ...enTranslation.topbar,

@@ -6,7 +6,6 @@ export const nlTranslation = {
     "replace": "Vervangen",
     "rename": "Andere naam kiezen",
     "cancel": "Annuleren",
-
     "title": "Slaapschermen",
     "caveat": "Experimenteel: niet op hardware getest. Zet Huidige boek tonen aan op je Kobo; modellen en firmware verschillen. Werp veilig uit na export.",
     "design": "Ontwerp",
@@ -22,12 +21,12 @@ export const nlTranslation = {
     "working": "Exporteren…",
     "preview": "Voorbeeld in grijstinten",
     "saved": "Opgeslagen: {{path}}",
-    "conflict": "Deze naam bestaat al. Kies een andere naam om het bestand te bewaren.",
     "invalid_name": "Gebruik letters, cijfers, streepjes of underscores (1–80 tekens).",
     "invalid_image": "Kies een geldige PNG of JPEG kleiner dan 32 MB.",
+    "too_large": "Afbeelding is te groot. Gebruik maximaal 10.000 pixels per zijde en 40 megapixel.",
     "write_failed": "Schrijven mislukt; controleer de bestemming voordat je opnieuw probeert.",
     "unavailable": "Bestemming niet beschikbaar. Controleer de Kobo of kies een map."
-},
+  },
 
       topbar: {
         noRecentActivity: "Geen recente activiteit",
