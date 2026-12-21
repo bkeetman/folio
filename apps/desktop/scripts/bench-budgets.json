@@ -1,5 +1,5 @@
 {
-  "description": "Library scale regression budgets (issue #23), read by scripts/bench-check.ts. Each budget is {median, max} for one metric and library size; a run fails when either is exceeded. Node metrics use profile 'node'; Rust metrics use 'test' (debug test binary, what CI runs) or 'release' (pnpm bench:check -- --release). Timing budgets are about 4x the worst median and worst max seen in four runs on an Apple M3 Pro, rounded up, so slower CI runners do not flake. Rationale and measured numbers: docs/performance-library-scale.md.",
+  "description": "Library scale regression budgets (issue #23), read by scripts/bench-check.ts. Each budget is {median, max} for one metric and library size; a run fails when either is exceeded. 'max' is the worst-case budget: it is compared with the slowest sample, or with the p95 for metrics marked \"worst\": \"p95\" (the headless scroll frame, where single GC windows decided the raw max on CI). Node metrics use profile 'node'; Rust metrics use 'test' (debug test binary, what CI runs) or 'release' (pnpm bench:check -- --release). Timing budgets are about 4x the worst median and worst max seen in four runs on an Apple M3 Pro, rounded up, so slower CI runners do not flake. Rationale and measured numbers: docs/performance-library-scale.md.",
   "measuredOn": "2026-12-21, Apple M3 Pro (12 cores, 36 GiB), macOS 27.3, Node 22.22.3, rustc 1.93.0",
   "metrics": [
     {
@@ -95,6 +95,7 @@
       "label": "Scroll frame, headless (range + covers + render cards)",
       "unit": "ms",
       "source": "node",
+      "worst": "p95",
       "budgets": {
         "node": {
           "1000": {
@@ -103,11 +104,11 @@
           },
           "5000": {
             "median": 12,
-            "max": 80
+            "max": 25
           },
           "20000": {
             "median": 12,
-            "max": 80
+            "max": 25
           }
         }
       }
