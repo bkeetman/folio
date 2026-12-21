@@ -2,6 +2,36 @@ import { enTranslation } from "./en";
 
 export const itTranslation = {
   ...enTranslation,
+  sleep: {
+    "chooseImage": "Scegli immagine",
+    "replaceTitle": "Sostituire l’immagine esistente?",
+    "replaceHint": "{{name}} esiste già. Sostituire solo questa immagine con l’anteprima mostrata?",
+    "replace": "Sostituisci",
+    "rename": "Scegli un altro nome",
+    "cancel": "Annulla",
+
+    "title": "Schermate di riposo",
+    "caveat": "Sperimentale: nessuna prova hardware. Attiva Mostra lettura attuale sul Kobo; modelli e firmware variano. Espelli dopo l’esportazione.",
+    "design": "Disegno",
+    "import": "Importa PNG/JPEG o trascina qui",
+    "size": "Pixel dello schermo",
+    "layout": "Disposizione",
+    "fit": "Adatta",
+    "crop": "Ritaglia",
+    "name": "Nome del file",
+    "manualHint": "Scegli una cartella per l’esportazione manuale.",
+    "device": "Esporta su Kobo",
+    "manual": "Esporta in cartella",
+    "working": "Esportazione…",
+    "preview": "Anteprima in scala di grigi",
+    "saved": "Salvato: {{path}}",
+    "conflict": "Questo nome esiste. Scegline un altro per conservare il file.",
+    "invalid_name": "Usa lettere, numeri, trattini o trattini bassi (1–80 caratteri).",
+    "invalid_image": "Scegli un PNG o JPEG valido sotto 32 MB.",
+    "write_failed": "Scrittura fallita; controlla la destinazione prima di riprovare.",
+    "unavailable": "Destinazione non disponibile. Controlla Kobo o scegli una cartella."
+},
+
   topbar: {
     ...enTranslation.topbar,
     noRecentActivity: "Nessuna attivita recente",

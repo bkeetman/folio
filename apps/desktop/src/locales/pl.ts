@@ -2,6 +2,36 @@ import { enTranslation } from "./en";
 
 export const plTranslation = {
   ...enTranslation,
+  sleep: {
+    "chooseImage": "Wybierz obraz",
+    "replaceTitle": "Zastąpić istniejący obraz?",
+    "replaceHint": "{{name}} już istnieje. Zastąpić tylko ten obraz pokazanym podglądem?",
+    "replace": "Zastąp",
+    "rename": "Wybierz inną nazwę",
+    "cancel": "Anuluj",
+
+    "title": "Ekrany uśpienia",
+    "caveat": "Eksperymentalne: bez testów sprzętowych. Włącz pokazywanie bieżącej lektury na Kobo; modele i oprogramowanie różnią się. Wysuń bezpiecznie po eksporcie.",
+    "design": "Wzór",
+    "import": "Importuj PNG/JPEG lub upuść tutaj",
+    "size": "Piksele ekranu",
+    "layout": "Układ",
+    "fit": "Dopasuj",
+    "crop": "Przytnij",
+    "name": "Nazwa pliku",
+    "manualHint": "Wybierz folder do ręcznego eksportu.",
+    "device": "Eksportuj do Kobo",
+    "manual": "Eksportuj do folderu",
+    "working": "Eksportowanie…",
+    "preview": "Podgląd w odcieniach szarości",
+    "saved": "Zapisano: {{path}}",
+    "conflict": "Ta nazwa istnieje. Wybierz inną, aby zachować plik.",
+    "invalid_name": "Użyj liter, cyfr, łączników lub podkreśleń (1–80 znaków).",
+    "invalid_image": "Wybierz poprawny PNG lub JPEG poniżej 32 MB.",
+    "write_failed": "Zapis nieudany; sprawdź cel przed ponowieniem.",
+    "unavailable": "Cel niedostępny. Sprawdź Kobo lub wybierz folder."
+},
+
   topbar: {
     ...enTranslation.topbar,
     noRecentActivity: "Brak ostatniej aktywnosci",

@@ -2,6 +2,36 @@ import { enTranslation } from "./en";
 
 export const ptTranslation = {
   ...enTranslation,
+  sleep: {
+    "chooseImage": "Escolher imagem",
+    "replaceTitle": "Substituir a imagem existente?",
+    "replaceHint": "{{name}} já existe. Substituir apenas esta imagem pela pré-visualização apresentada?",
+    "replace": "Substituir",
+    "rename": "Escolher outro nome",
+    "cancel": "Cancelar",
+
+    "title": "Ecrãs de repouso",
+    "caveat": "Experimental: sem testes em equipamento. Ative Mostrar leitura atual no Kobo; os modelos e firmware variam. Ejete após exportar.",
+    "design": "Desenho",
+    "import": "Importar PNG/JPEG ou largar aqui",
+    "size": "Píxeis do ecrã",
+    "layout": "Disposição",
+    "fit": "Ajustar",
+    "crop": "Recortar",
+    "name": "Nome do ficheiro",
+    "manualHint": "Escolha uma pasta para exportação manual.",
+    "device": "Exportar para Kobo",
+    "manual": "Exportar para pasta",
+    "working": "A exportar…",
+    "preview": "Pré-visualização em cinzento",
+    "saved": "Guardado: {{path}}",
+    "conflict": "Este nome existe. Escolha outro para preservar o ficheiro.",
+    "invalid_name": "Use letras, números, hífenes ou sublinhados (1–80 caracteres).",
+    "invalid_image": "Escolha um PNG ou JPEG válido com menos de 32 MB.",
+    "write_failed": "Falha de escrita; verifique o destino antes de repetir.",
+    "unavailable": "Destino indisponível. Verifique o Kobo ou escolha uma pasta."
+},
+
   topbar: {
     ...enTranslation.topbar,
     noRecentActivity: "Sem atividade recente",

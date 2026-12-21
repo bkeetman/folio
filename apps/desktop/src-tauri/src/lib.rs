@@ -1,3 +1,4 @@
+mod sleep_screens;
 use crate::author_metadata::{fetch_merged_author_metadata, AuthorSourceSelection};
 use ab_glyph::{FontRef, PxScale};
 use chrono::Datelike;
@@ -13531,6 +13532,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            sleep_screens::export_sleep_screen,
+            sleep_screens::read_sleep_image,
             get_library_items,
             get_library_items_light,
             search_authors,

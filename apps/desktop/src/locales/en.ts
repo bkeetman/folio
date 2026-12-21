@@ -1,4 +1,34 @@
 export const enTranslation = {
+  sleep: {
+    "chooseImage": "Choose image",
+    "replaceTitle": "Replace existing image?",
+    "replaceHint": "{{name}} already exists. Replace only this image with the preview shown?",
+    "replace": "Replace",
+    "rename": "Choose another name",
+    "cancel": "Cancel",
+
+    "title": "Sleep screens",
+    "caveat": "Experimental: no hardware tested. Enable Show current read on your Kobo; firmware and models differ. Safely eject after export.",
+    "design": "Design",
+    "import": "Import PNG/JPEG or drop here",
+    "size": "Screen pixels",
+    "layout": "Layout",
+    "fit": "Fit",
+    "crop": "Crop",
+    "name": "Filename",
+    "manualHint": "Choose a folder for manual export.",
+    "device": "Export to Kobo",
+    "manual": "Export to folder",
+    "working": "Exporting…",
+    "preview": "Greyscale preview",
+    "saved": "Saved: {{path}}",
+    "conflict": "This filename exists. Choose another name to preserve it.",
+    "invalid_name": "Use letters, numbers, hyphens or underscores (1–80 characters).",
+    "invalid_image": "Choose a valid PNG or JPEG under 32 MB.",
+    "write_failed": "Writing failed; inspect the destination before retrying.",
+    "unavailable": "Destination unavailable. Check the connected Kobo or choose a folder."
+},
+
       topbar: {
         noRecentActivity: "No recent activity",
         activity: "Activity",

@@ -2,6 +2,36 @@ import { enTranslation } from "./en";
 
 export const frTranslation = {
   ...enTranslation,
+  sleep: {
+    "chooseImage": "Choisir une image",
+    "replaceTitle": "Remplacer l’image existante ?",
+    "replaceHint": "{{name}} existe déjà. Remplacer uniquement cette image par l’aperçu affiché ?",
+    "replace": "Remplacer",
+    "rename": "Choisir un autre nom",
+    "cancel": "Annuler",
+
+    "title": "Écrans de veille",
+    "caveat": "Expérimental : aucun test matériel. Activez Afficher la lecture en cours sur Kobo ; modèles et micrologiciels varient. Éjectez après export.",
+    "design": "Motif",
+    "import": "Importer un PNG/JPEG ou le déposer ici",
+    "size": "Pixels de l’écran",
+    "layout": "Disposition",
+    "fit": "Ajuster",
+    "crop": "Recadrer",
+    "name": "Nom du fichier",
+    "manualHint": "Choisissez un dossier pour l’export manuel.",
+    "device": "Exporter vers Kobo",
+    "manual": "Exporter vers un dossier",
+    "working": "Export en cours…",
+    "preview": "Aperçu en niveaux de gris",
+    "saved": "Enregistré : {{path}}",
+    "conflict": "Ce nom existe. Choisissez un autre nom pour préserver le fichier.",
+    "invalid_name": "Utilisez lettres, chiffres, tirets ou traits de soulignement (1–80 caractères).",
+    "invalid_image": "Choisissez un PNG ou JPEG valide de moins de 32 Mo.",
+    "write_failed": "Échec d’écriture ; vérifiez la destination avant de réessayer.",
+    "unavailable": "Destination indisponible. Vérifiez le Kobo ou choisissez un dossier."
+},
+
   topbar: {
     ...enTranslation.topbar,
     noRecentActivity: "Aucune activite recente",
