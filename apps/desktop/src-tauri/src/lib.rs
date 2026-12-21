@@ -12307,15 +12307,7 @@ fn scan_ereader_sync(app: tauri::AppHandle, device_id: String) -> Result<Vec<ERe
         .into_iter()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_file())
-        .filter(|entry| {
-            let ext = entry
-                .path()
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("")
-                .to_lowercase();
-            ext == "epub" || ext == "pdf" || ext == "mobi"
-        })
+        .filter(|entry| is_supported_ereader_book_path(entry.path()))
         .map(|entry| entry.into_path())
         .collect();
 
@@ -12477,6 +12469,142 @@ fn scan_ereader_sync(app: tauri::AppHandle, device_id: String) -> Result<Vec<ERe
     .ok();
 
     Ok(books)
+}
+
+/// Directories on an eReader volume that hold device or OS data, never user books.
+/// Compared case-insensitively because FAT32/exFAT volumes are case-insensitive.
+const EREADER_SYSTEM_DIRS: &[&str] = &[
+    ".kobo",
+    ".kobo-images",
+    ".adobe-digital-editions",
+    "system volume information",
+    ".trashes",
+    ".spotlight-v100",
+    ".fseventsd",
+];
+
+fn is_supported_ereader_book_path(path: &std::path::Path) -> bool {
+    if path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("._"))
+    {
+        return false;
+    }
+
+    let in_system_dir = path
+        .parent()
+        .into_iter()
+        .flat_map(|parent| parent.components())
+        .filter_map(|component| component.as_os_str().to_str())
+        .any(|component| {
+            let component = component.to_ascii_lowercase();
+            EREADER_SYSTEM_DIRS.contains(&component.as_str())
+        });
+    if in_system_dir {
+        return false;
+    }
+
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
+    ext == "epub" || ext == "pdf" || ext == "mobi"
+}
+
+#[cfg(test)]
+mod ereader_scan_tests {
+    use super::is_supported_ereader_book_path;
+    use std::path::Path;
+
+    #[test]
+    fn supported_ereader_book_paths_include_regular_book_files() {
+        assert!(is_supported_ereader_book_path(Path::new(
+            "/Volumes/KOBOeReader/Peter Watts - Firefall (2014).epub"
+        )));
+        assert!(is_supported_ereader_book_path(Path::new(
+            "/Volumes/KOBOeReader/manual.pdf"
+        )));
+        assert!(is_supported_ereader_book_path(Path::new(
+            "/Volumes/KOBOeReader/archive.mobi"
+        )));
+    }
+
+    #[test]
+    fn supported_ereader_book_paths_exclude_kobo_elabel_files() {
+        assert!(!is_supported_ereader_book_path(Path::new(
+            "/Volumes/KOBOeReader/.kobo/eLabel/N428B-en_US.epub"
+        )));
+    }
+
+    #[test]
+    fn supported_ereader_book_paths_exclude_macos_sidecar_files() {
+        assert!(!is_supported_ereader_book_path(Path::new(
+            "/Volumes/KOBOeReader/._Peter Watts - Firefall (2014).epub"
+        )));
+    }
+
+    #[test]
+    fn supported_ereader_book_paths_exclude_all_kobo_system_content() {
+        for path in [
+            "/Volumes/KOBOeReader/.kobo/kepub/0a1b2c3d.epub",
+            "/Volumes/KOBOeReader/.kobo/images/cover.pdf",
+            "/Volumes/KOBOeReader/.kobo/dict/manual.pdf",
+            "/Volumes/KOBOeReader/.kobo-images/thumb.epub",
+            "/Volumes/KOBOeReader/.adobe-digital-editions/cache.epub",
+        ] {
+            assert!(!is_supported_ereader_book_path(Path::new(path)), "{path}");
+        }
+    }
+
+    #[test]
+    fn supported_ereader_book_paths_exclude_os_volume_folders() {
+        for path in [
+            "/Volumes/KOBOeReader/.Trashes/501/deleted.epub",
+            "/Volumes/KOBOeReader/.Spotlight-V100/Store-V2/x.pdf",
+            "/Volumes/KOBOeReader/.fseventsd/x.mobi",
+            "/Volumes/KOBOeReader/SYSTEM VOLUME INFORMATION/x.epub",
+            "/media/kobo/System Volume Information/x.epub",
+        ] {
+            assert!(!is_supported_ereader_book_path(Path::new(path)), "{path}");
+        }
+    }
+
+    #[test]
+    fn supported_ereader_book_paths_ignore_case_on_fat_volumes() {
+        assert!(!is_supported_ereader_book_path(Path::new(
+            "/Volumes/KOBOeReader/.KOBO/ELABEL/N428B-en_US.EPUB"
+        )));
+        assert!(is_supported_ereader_book_path(Path::new(
+            "/Volumes/KOBOeReader/Books/Firefall.EPUB"
+        )));
+    }
+
+    #[test]
+    fn supported_ereader_book_paths_keep_user_folders_named_like_kobo() {
+        for path in [
+            "/Volumes/KOBOeReader/Kobo Books/Firefall.epub",
+            "/Volumes/KOBOeReader/kobo/Firefall.epub",
+            "/Volumes/KOBOeReader/My.kobo.backup/Firefall.epub",
+            "/Volumes/KOBOeReader/Digital Editions/Firefall.epub",
+            "/Volumes/KOBOeReader/Books/.kobo.epub",
+            "/Volumes/KOBOeReader/Books/kobo._notes.pdf",
+        ] {
+            assert!(is_supported_ereader_book_path(Path::new(path)), "{path}");
+        }
+    }
+
+    #[test]
+    fn supported_ereader_book_paths_exclude_unsupported_extensions() {
+        assert!(!is_supported_ereader_book_path(Path::new(
+            "/Volumes/KOBOeReader/.kobo/KoboReader.sqlite"
+        )));
+        assert!(!is_supported_ereader_book_path(Path::new(
+            "/Volumes/KOBOeReader/Books/notes.txt"
+        )));
+    }
 }
 
 // Sync queue management commands

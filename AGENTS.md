@@ -58,6 +58,7 @@
 - Author metadata merge tests (Rust): `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml author_metadata::tests`.
 - Author metadata live source probe (manual, network): `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml author_metadata::tests::live_source_probe -- --ignored --nocapture`.
 - Domain foundation tests: `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml domain::`.
+- eReader scan path filter tests (Rust): `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml ereader_scan_tests`.
 
 ## Linting and formatting
 - ESLint config: `apps/desktop/eslint.config.js`.
