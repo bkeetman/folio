@@ -2,6 +2,29 @@ import { enTranslation } from "./en";
 
 export const deTranslation = {
   ...enTranslation,
+  sleep: {
+    "title": "Ruhebilder",
+    "caveat": "Experimentell: nicht an Hardware getestet. Aktiviere Aktuelles Buch anzeigen auf dem Kobo; Modelle und Firmware unterscheiden sich. Nach dem Export sicher auswerfen.",
+    "design": "Entwurf",
+    "import": "PNG/JPEG importieren oder hier ablegen",
+    "size": "Bildschirmpixel",
+    "layout": "Anordnung",
+    "fit": "Einpassen",
+    "crop": "Zuschneiden",
+    "name": "Dateiname",
+    "manualHint": "Ordner für den manuellen Export wählen.",
+    "device": "Auf Kobo exportieren",
+    "manual": "In Ordner exportieren",
+    "working": "Export läuft…",
+    "preview": "Graustufenvorschau",
+    "saved": "Gespeichert: {{path}}",
+    "conflict": "Dieser Name existiert. Wähle einen anderen Namen, um die Datei zu erhalten.",
+    "invalid_name": "Buchstaben, Zahlen, Bindestriche oder Unterstriche verwenden (1–80 Zeichen).",
+    "invalid_image": "Gültiges PNG oder JPEG unter 32 MB wählen.",
+    "write_failed": "Schreiben fehlgeschlagen; Ziel vor erneutem Versuch prüfen.",
+    "unavailable": "Ziel nicht verfügbar. Kobo prüfen oder Ordner wählen."
+},
+
   topbar: {
     ...enTranslation.topbar,
     noRecentActivity: "Keine aktuelle Aktivitat",

@@ -1,4 +1,27 @@
 export const nlTranslation = {
+  sleep: {
+    "title": "Slaapschermen",
+    "caveat": "Experimenteel: niet op hardware getest. Zet Huidige boek tonen aan op je Kobo; modellen en firmware verschillen. Werp veilig uit na export.",
+    "design": "Ontwerp",
+    "import": "Importeer PNG/JPEG of sleep hierheen",
+    "size": "Schermpixels",
+    "layout": "Indeling",
+    "fit": "Passend",
+    "crop": "Bijsnijden",
+    "name": "Bestandsnaam",
+    "manualHint": "Kies een map voor handmatige export.",
+    "device": "Exporteer naar Kobo",
+    "manual": "Exporteer naar map",
+    "working": "Exporteren…",
+    "preview": "Voorbeeld in grijstinten",
+    "saved": "Opgeslagen: {{path}}",
+    "conflict": "Deze naam bestaat al. Kies een andere naam om het bestand te bewaren.",
+    "invalid_name": "Gebruik letters, cijfers, streepjes of underscores (1–80 tekens).",
+    "invalid_image": "Kies een geldige PNG of JPEG kleiner dan 32 MB.",
+    "write_failed": "Schrijven mislukt; controleer de bestemming voordat je opnieuw probeert.",
+    "unavailable": "Bestemming niet beschikbaar. Controleer de Kobo of kies een map."
+},
+
       topbar: {
         noRecentActivity: "Geen recente activiteit",
         activity: "Activiteit",

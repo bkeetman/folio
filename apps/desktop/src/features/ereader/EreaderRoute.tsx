@@ -1,3 +1,4 @@
+import { SleepScreens } from "./SleepScreens";
 import { AlertTriangle, CheckCircle2, MonitorSmartphone, RefreshCw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -94,6 +95,7 @@ export function EreaderRoute({ feature, libraryItems, onOpenChanges }: EreaderRo
           onDismiss={actions.dismissOutcome}
         />
       ) : null}
+      <SleepScreens device={selectedDevice} />
       <div className="min-h-0 flex-1">
         <EReaderView
           devices={state.devices}
